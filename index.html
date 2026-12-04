@@ -1,0 +1,3197 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPREADSMART AI — Media Pembelajaran Spreadsheet Akuntansi SMK</title>
+  <!-- Memuat Tailwind CSS via CDN untuk tata letak responsif dan modern -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Memuat font Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    /* Custom scrollbar halus */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-fade-up {
+      animation: fadeSlideUp 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-blue-600 selection:text-white">
+  <!-- Root aplikasi -->
+  <div id="app"></div>
+
+  <!-- Toast / Message Box non-blocking pengganti alert/confirm -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <script>
+    // ========================================================================
+    // 1. KONFIGURASI KUNCI PENYIMPANAN & DATA MASTER
+    // ========================================================================
+    const STORAGE_KEYS = {
+      STUDENT: 'spreadsmart_smkn1_student_v2',
+      PROGRESS: 'spreadsmart_smkn1_progress_v2',
+      SHEET: 'spreadsmart_smkn1_sheet_v2',
+      SHEETS_URL: 'spreadsmart_smkn1_gsheets_url_v2',
+      CHAT: 'spreadsmart_smkn1_chat_v2'
+    };
+
+    const DEFAULT_PROGRESS = {
+      completedModules: [],
+      quizHistory: [],
+      evalHistory: [],
+      activities: []
+    };
+
+    const DEFAULT_GSHEETS_URL =
+      'https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing';
+
+    const INITIAL_SPREADSHEET_DATA = {
+      A1: 'Tanggal',
+      B1: 'Keterangan Transaksi UMKM',
+      C1: 'Pemasukan (Rp)',
+      D1: 'Pengeluaran (Rp)',
+      E1: 'Saldo Bersih (Rp)',
+      F1: 'Catatan Akuntansi',
+      A2: '01/12/2026',
+      B2: 'Penjualan Paket Kue Kering',
+      C2: '850000',
+      D2: '200000',
+      E2: '=C2-D2',
+      F2: 'Kas masuk & keluar tunai',
+      A3: '02/12/2026',
+      B3: 'Penjualan Catering Harian',
+      C3: '1200000',
+      D3: '450000',
+      E3: '=C3-D3',
+      F3: 'Pesanan kantor dinas',
+      A4: '03/12/2026',
+      B4: 'Penjualan Minuman Herbal',
+      C4: '650000',
+      D4: '150000',
+      E4: '=C4-D4',
+      F4: 'Penjualan gerai sore',
+      A5: '04/12/2026',
+      B5: 'Pesanan Snack Box Rapat',
+      C5: '1500000',
+      D5: '500000',
+      E5: '=C5-D5',
+      F5: 'Uang muka lunas',
+      A6: '05/12/2026',
+      B6: 'Penjualan Retail Toko',
+      C6: '800000',
+      D6: '200000',
+      E6: '=C6-D6',
+      F6: 'Rekap kas akhir pekan',
+      A7: '',
+      B7: 'TOTAL KESELURUHAN (Gunakan SUM)',
+      C7: '',
+      D7: '',
+      E7: '',
+      F7: 'Contoh: =SUM(C2:C6)',
+      A8: '',
+      B8: 'RATA-RATA HARIAN (Gunakan AVERAGE)',
+      C8: '',
+      D8: '',
+      E8: '',
+      F8: 'Contoh: =AVERAGE(C2:C6)',
+      A9: '',
+      B9: 'NILAI TERTINGGI (Gunakan MAX)',
+      C9: '',
+      D9: '',
+      E9: '',
+      F9: 'Contoh: =MAX(C2:C6)',
+      A10: '',
+      B10: 'NILAI TERENDAH (Gunakan MIN)',
+      C10: '',
+      D10: '',
+      E10: '',
+      F10: 'Contoh: =MIN(C2:C6)'
+    };
+
+    const LEARNING_MODULES = [
+      {
+        id: 1,
+        pertemuan: 'Pertemuan 1',
+        title: 'Pengenalan Aplikasi Spreadsheet',
+        subtitle: 'Memahami konsep dasar, fungsi dalam akuntansi, dan anatomi antarmuka lembar kerja elektronik.',
+        duration: '45 Menit',
+        topics: [
+          {
+            heading: '1. Pengertian & Manfaat Spreadsheet dalam Akuntansi',
+            content:
+              'Aplikasi Spreadsheet (lembar kerja elektronik) adalah program komputer yang digunakan untuk mengorganisasikan, menghitung, menganalisis, dan menyajikan data dalam bentuk tabel yang terdiri dari baris (rows) dan kolom (columns). Dalam Program Keahlian Akuntansi dan Keuangan Lembaga (AKL), spreadsheet menjadi alat utama pencatatan keuangan modern.',
+            points: [
+              'Otomatisasi Perhitungan: Menghitung total kas masuk, kas keluar, laba bersih, dan saldo akhir secara otomatis.',
+              'Akurasi Data Tinggi: Mengurangi risiko kesalahan hitung manual pada rekapitulasi transaksi.',
+              'Penyusunan Laporan Keuangan: Mempermudah pembuatan jurnal kas, buku kas harian, dan rekap omzet UMKM.',
+              'Analisis & Visualisasi: Menyajikan grafik perkembangan usaha agar mudah dibaca pemilik usaha.'
+            ]
+          },
+          {
+            heading: '2. Perbandingan Aplikasi Spreadsheet Populer',
+            content:
+              'Siswa AKL perlu mengenal tiga aplikasi spreadsheet utama yang digunakan pada dunia usaha dan UMKM:',
+            comparison: [
+              {
+                name: 'Microsoft Excel',
+                badge: 'Standar Industri',
+                desc: 'Aplikasi desktop dengan fitur pengolahan data keuangan lengkap, rumus luas, dan analisis tabel yang kuat.'
+              },
+              {
+                name: 'Google Sheets',
+                badge: 'Berbasis Cloud',
+                desc: 'Dapat diakses langsung lewat browser, otomatis tersimpan di cloud, dan mendukung kolaborasi tim secara real-time.'
+              },
+              {
+                name: 'LibreOffice Calc',
+                badge: 'Open Source',
+                desc: 'Perangkat lunak pengolah angka gratis dengan antarmuka klasik dan dukungan format lembar kerja terbuka.'
+              }
+            ]
+          },
+          {
+            heading: '3. Anatomi Antarmuka (Interface) Spreadsheet',
+            content:
+              'Klik pada bagian antarmuka spreadsheet di bawah ini untuk melihat fungsi setiap elemen:',
+            interactiveDiagram: true
+          },
+          {
+            heading: '4. Contoh Penggunaan Spreadsheet pada UMKM',
+            content:
+              'Pada UMKM seperti toko kue, kedai kopi, atau usaha konveksi di Yogyakarta, spreadsheet dipakai untuk mencatat buku kas harian, rekap penjualan per hari, menghitung pengeluaran bahan baku, hingga memantau saldo bersih mingguan.'
+          }
+        ],
+        summary: [
+          'Spreadsheet adalah lembar kerja elektronik berbasis sel (perpotongan kolom dan baris).',
+          'Tiga aplikasi utama: Microsoft Excel, Google Sheets, dan LibreOffice Calc.',
+          'Alamat sel ditulis dengan huruf kolom diikuti nomor baris, misalnya C2 atau E7.',
+          'Formula Bar menampilkan dan menyunting isi asli atau rumus yang ada di sel aktif.'
+        ]
+      },
+      {
+        id: 2,
+        pertemuan: 'Pertemuan 2',
+        title: 'Pengolahan dan Pemformatan Data',
+        subtitle: 'Mengelola tipe data akuntansi, mengatur struktur tabel, dan mempercantik laporan keuangan.',
+        duration: '45 Menit',
+        topics: [
+          {
+            heading: '1. Tipe-Tipe Data dalam Akuntansi',
+            content:
+              'Pengolahan data mengubah catatan transaksi mentah menjadi tabel akuntansi yang rapi dan terstruktur. Terdapat tiga tipe data utama:',
+            dataTypes: [
+              {
+                type: 'Data Teks (Label)',
+                align: 'Rata Kiri (Left)',
+                example: 'Keterangan Transaksi, Nama Akun, Kode Barang',
+                note: 'Digunakan sebagai label atau keterangan; tidak dihitung sebagai nilai nominal.'
+              },
+              {
+                type: 'Data Angka (Value)',
+                align: 'Rata Kanan (Right)',
+                example: '850000, 1200000, 150000',
+                note: 'Dapat dihitung menggunakan rumus. Jangan mengetik "Rp" secara manual di dalam sel angka!'
+              },
+              {
+                type: 'Data Tanggal (Date)',
+                align: 'Rata Kanan (Right)',
+                example: '04/12/2026 atau 2026-12-04',
+                note: 'Memudahkan pengurutan transaksi berdasarkan urutan waktu kejadian.'
+              }
+            ]
+          },
+          {
+            heading: '2. Memasukkan, Mengedit, dan Mengatur Baris/Kolom',
+            content:
+              'Klik sel untuk memasukkan data lalu tekan Enter. Untuk mengedit isi sel, klik sel atau Formula Bar. Lebar kolom (Column Width) dan tinggi baris (Row Height) dapat disesuaikan agar seluruh teks dan angka terlihat jelas tanpa terpotong.'
+          },
+          {
+            heading: '3. Pemformatan Tabel Profesional (Formatting)',
+            content:
+              'Agar laporan kas UMKM mudah dibaca dan rapi, perhatikan elemen pemformatan berikut:',
+            formattingTools: [
+              { tool: 'Font', desc: 'Mengatur jenis huruf, ukuran, dan cetak tebal (Bold) pada judul serta baris total.' },
+              { tool: 'Alignment', desc: 'Mengatur perataan kiri, tengah, atau kanan serta membungkus teks panjang.' },
+              { tool: 'Border', desc: 'Memberi garis tepi tabel agar batas kolom dan baris terlihat tegas.' },
+              { tool: 'Fill Color', desc: 'Memberi warna latar pada baris header agar mudah dibedakan dari isi data.' },
+              { tool: 'Number Format', desc: 'Menampilkan pemisah ribuan atau format mata uang Rupiah (Rp) dengan rapi.' },
+              { tool: 'Column Width', desc: 'Melebarkan kolom agar angka tidak tampil sebagai tanda pagar (#######).' }
+            ]
+          },
+          {
+            heading: '4. Contoh Tabel Transaksi UMKM "Toko Sukses Jaya"',
+            content:
+              'Contoh penyajian tabel buku kas harian UMKM Toko Sukses Jaya yang terstruktur:',
+            sampleTable: true
+          }
+        ],
+        summary: [
+          'Data teks umumnya rata kiri, sedangkan angka dan tanggal rata kanan.',
+          'Hindari mengetik huruf "Rp" secara manual di dalam sel perhitungan agar rumus tetap berjalan mulus.',
+          'Tanda ####### menandakan lebar kolom kurang lebar untuk menampilkan seluruh karakter angka.',
+          'Gunakan Border, Fill Color, dan cetak tebal pada baris total agar tabel akuntansi mudah dibaca.'
+        ]
+      },
+      {
+        id: 3,
+        pertemuan: 'Pertemuan 3',
+        title: 'Rumus dan Fungsi Dasar Spreadsheet',
+        subtitle: 'Menguasai Formula dan Function (SUM, AVERAGE, MAX, MIN) untuk analisis transaksi UMKM.',
+        duration: '60 Menit',
+        topics: [
+          {
+            heading: '1. Pengertian Formula dan Function',
+            content:
+              'Setiap rumus atau fungsi di spreadsheet wajib diawali dengan tanda sama dengan (=). Tanpa tanda (=), aplikasi akan menganggapnya sebagai teks biasa.',
+            points: [
+              'Formula: Rumus yang disusun dengan operator aritmatika (+, -, *, /), misalnya =C2-D2 untuk mencari saldo bersih harian.',
+              'Function: Fungsi siap pakai dari aplikasi spreadsheet untuk mengolah rentang sel, seperti =SUM(C2:C6).'
+            ]
+          },
+          {
+            heading: '2. Fungsi Dasar SUM, AVERAGE, MAX, dan MIN',
+            content:
+              'Empat fungsi utama yang sangat sering dipakai pada pengolahan data keuangan UMKM:',
+            functionsList: [
+              {
+                name: 'SUM',
+                syntax: '=SUM(sel_awal:sel_akhir)',
+                example: '=SUM(C2:C6)',
+                desc: 'Menjumlahkan seluruh nilai angka dalam rentang sel, misalnya total pemasukan atau total pengeluaran.'
+              },
+              {
+                name: 'AVERAGE',
+                syntax: '=AVERAGE(sel_awal:sel_akhir)',
+                example: '=AVERAGE(C2:C6)',
+                desc: 'Menghitung nilai rata-rata dari sekumpulan angka, misalnya rata-rata pemasukan harian.'
+              },
+              {
+                name: 'MAX',
+                syntax: '=MAX(sel_awal:sel_akhir)',
+                example: '=MAX(C2:C6)',
+                desc: 'Mencari nilai tertinggi dari rentang data, misalnya nominal pemasukan terbesar.'
+              },
+              {
+                name: 'MIN',
+                syntax: '=MIN(sel_awal:sel_akhir)',
+                example: '=MIN(C2:C6)',
+                desc: 'Mencari nilai terendah dari rentang data, misalnya nominal pemasukan terkecil.'
+              }
+            ]
+          },
+          {
+            heading: '3. Contoh Kasus Transaksi UMKM & Pembahasan Rumus',
+            content:
+              'Perhatikan rekapitulasi penjualan harian "UMKM Batik Malioboro" berikut:',
+            caseStudy: true
+          }
+        ],
+        summary: [
+          'Semua rumus dan fungsi wajib diawali tanda sama dengan (=).',
+          'Tanda titik dua (:) menunjukkan rentang sel (range), misalnya C2:C6 berarti dari sel C2 sampai C6.',
+          '=SUM() menjumlahkan, =AVERAGE() merata-ratakan, =MAX() mencari nilai terbesar, =MIN() mencari nilai terkecil.',
+          'Gunakan referensi sel agar hasil otomatis berubah jika data transaksi diperbarui.'
+        ]
+      }
+    ];
+
+    const UI_PARTS = [
+      { id: 'title', name: 'Title Bar', desc: 'Menampilkan nama file lembar kerja dan nama aplikasi spreadsheet.' },
+      { id: 'tab', name: 'Tab Menu', desc: 'Menampilkan kelompok menu utama seperti File, Home, Insert, Formulas, dan Data.' },
+      { id: 'ribbon', name: 'Ribbon', desc: 'Panel perintah toolbar untuk memformat teks, angka, border, dan menyisipkan fungsi.' },
+      { id: 'namebox', name: 'Name Box', desc: 'Menampilkan alamat sel yang sedang aktif, contohnya C2 atau E7.' },
+      { id: 'formulabar', name: 'Formula Bar', desc: 'Kolom untuk melihat, memasukkan, dan mengedit isi atau rumus sel aktif.' },
+      { id: 'column', name: 'Column', desc: 'Jalur data vertikal yang ditandai dengan huruf A, B, C, D, E, F, dan seterusnya.' },
+      { id: 'row', name: 'Row', desc: 'Jalur data horizontal yang ditandai dengan angka 1, 2, 3, 4, 5, dan seterusnya.' },
+      { id: 'cell', name: 'Cell', desc: 'Kotak pertemuan antara kolom dan baris tempat menyimpan satu data atau rumus.' },
+      { id: 'worksheet', name: 'Worksheet', desc: 'Halaman lembar kerja utama berisi grid sel tempat menyusun tabel.' },
+      { id: 'sheettab', name: 'Sheet Tab', desc: 'Tab di bagian bawah untuk berpindah antar lembar kerja dalam satu dokumen.' },
+      { id: 'statusbar', name: 'Status Bar', desc: 'Baris informasi di bagian bawah yang menampilkan status lembar kerja.' },
+      { id: 'zoom', name: 'Zoom Slider', desc: 'Pengatur tingkat perbesaran tampilan layar lembar kerja.' }
+    ];
+
+    const QUIZ_QUESTIONS = [
+      {
+        id: 1,
+        pertemuan: 'Pertemuan 1',
+        question: 'Kotak pertemuan antara kolom dan baris pada spreadsheet yang menjadi tempat menyimpan data disebut...',
+        options: ['Worksheet', 'Cell (Sel)', 'Formula Bar', 'Ribbon'],
+        correct: 1,
+        explanation: 'Cell (Sel) adalah kotak pertemuan antara kolom (huruf) dan baris (angka), misalnya sel C2.'
+      },
+      {
+        id: 2,
+        pertemuan: 'Pertemuan 1',
+        question: 'Bagian antarmuka spreadsheet yang menampilkan alamat sel yang sedang dipilih adalah...',
+        options: ['Status Bar', 'Title Bar', 'Name Box', 'Zoom Slider'],
+        correct: 2,
+        explanation: 'Name Box menampilkan alamat sel aktif, seperti C2 atau E7.'
+      },
+      {
+        id: 3,
+        pertemuan: 'Pertemuan 1',
+        question: 'Aplikasi spreadsheet berbasis cloud yang dapat diakses lewat browser dan mendukung kolaborasi daring adalah...',
+        options: ['Google Sheets', 'Microsoft Word', 'Paint', 'Notepad'],
+        correct: 0,
+        explanation: 'Google Sheets adalah aplikasi spreadsheet berbasis cloud yang berjalan di browser.'
+      },
+      {
+        id: 4,
+        pertemuan: 'Pertemuan 2',
+        question: 'Data berupa keterangan transaksi seperti "Penjualan Paket Kue Kering" termasuk tipe data...',
+        options: ['Data Angka', 'Data Teks (Label)', 'Data Rumus', 'Data Persentase'],
+        correct: 1,
+        explanation: 'Keterangan atau label transaksi merupakan tipe data teks yang umumnya rata kiri.'
+      },
+      {
+        id: 5,
+        pertemuan: 'Pertemuan 2',
+        question: 'Jika pada suatu sel muncul tanda "#######", langkah paling tepat untuk mengatasinya adalah...',
+        options: [
+          'Menghapus seluruh isi baris',
+          'Melebarkan lebar kolom (Column Width)',
+          'Mengganti warna latar menjadi hitam',
+          'Menghapus tanda sama dengan'
+        ],
+        correct: 1,
+        explanation: 'Tanda ####### muncul karena lebar kolom belum cukup untuk menampilkan seluruh angka.'
+      },
+      {
+        id: 6,
+        pertemuan: 'Pertemuan 2',
+        question: 'Mengapa saat memasukkan nominal angka di sel perhitungan sebaiknya tidak mengetik huruf "Rp" secara manual?',
+        options: [
+          'Agar data tetap murni sebagai angka dan mudah diolah rumus',
+          'Karena spreadsheet melarang penggunaan huruf',
+          'Agar warna huruf otomatis berubah',
+          'Agar baris otomatis terhapus'
+        ],
+        correct: 0,
+        explanation: 'Menjaga nilai tetap berupa angka murni memudahkan perhitungan dengan rumus/fungsi dan pemformatan angka.'
+      },
+      {
+        id: 7,
+        pertemuan: 'Pertemuan 3',
+        question: 'Setiap penulisan rumus atau fungsi di spreadsheet wajib diawali dengan tanda...',
+        options: ['Tanda bintang (*)', 'Tanda sama dengan (=)', 'Tanda koma (,)', 'Tanda seru (!)'],
+        correct: 1,
+        explanation: 'Tanda sama dengan (=) menandakan bahwa isi sel merupakan rumus atau fungsi yang harus dihitung.'
+      },
+      {
+        id: 8,
+        pertemuan: 'Pertemuan 3',
+        question: 'Fungsi yang digunakan untuk menjumlahkan nilai pada sel C2 sampai C6 adalah...',
+        options: ['=AVERAGE(C2:C6)', '=MAX(C2:C6)', '=SUM(C2:C6)', '=MIN(C2:C6)'],
+        correct: 2,
+        explanation: '=SUM(C2:C6) digunakan untuk menjumlahkan seluruh angka dari sel C2 hingga C6.'
+      },
+      {
+        id: 9,
+        pertemuan: 'Pertemuan 3',
+        question: 'Fungsi yang digunakan untuk mencari nilai rata-rata dari rentang sel C2 sampai C6 adalah...',
+        options: ['=AVERAGE(C2:C6)', '=SUM(C2:C6)', '=MIN(C2:C6)', '=MAX(C2:C6)'],
+        correct: 0,
+        explanation: '=AVERAGE(C2:C6) menghitung rata-rata dari nilai-nilai pada rentang C2:C6.'
+      },
+      {
+        id: 10,
+        pertemuan: 'Pertemuan 3',
+        question: 'Fungsi yang digunakan untuk mengetahui nilai tertinggi dan nilai terendah pada rentang C2:C6 berturut-turut adalah...',
+        options: [
+          '=MIN(C2:C6) dan =MAX(C2:C6)',
+          '=MAX(C2:C6) dan =MIN(C2:C6)',
+          '=SUM(C2:C6) dan =AVERAGE(C2:C6)',
+          '=AVERAGE(C2:C6) dan =SUM(C2:C6)'
+        ],
+        correct: 1,
+        explanation: '=MAX mencari nilai tertinggi dan =MIN mencari nilai terendah.'
+      }
+    ];
+
+    const EVALUATION_QUESTIONS = [
+      {
+        id: 'ev1',
+        type: 'mc',
+        topic: 'Pengertian & Manfaat Spreadsheet',
+        question: 'Manfaat utama penggunaan spreadsheet pada pencatatan keuangan UMKM adalah...',
+        options: [
+          'Mempercepat perhitungan dan mengurangi kesalahan hitung manual',
+          'Menghapus kebutuhan pencatatan transaksi',
+          'Mengganti fungsi kasir fisik',
+          'Menyembunyikan data pengeluaran'
+        ],
+        correct: 0,
+        explanation: 'Spreadsheet membantu otomatisasi perhitungan dan meningkatkan ketelitian pengolahan data keuangan.'
+      },
+      {
+        id: 'ev2',
+        type: 'mc',
+        topic: 'Bagian-Bagian Spreadsheet',
+        question: 'Kombinasi kolom C dan baris 2 disebut alamat sel...',
+        options: ['2C', 'C2', 'R2C3', 'C:2'],
+        correct: 1,
+        explanation: 'Alamat sel diawali huruf kolom lalu nomor baris, yaitu C2.'
+      },
+      {
+        id: 'ev3',
+        type: 'mc',
+        topic: 'Pengolahan & Pemformatan Data',
+        question: 'Pengaturan tampilan yang berfungsi memberi garis pembatas pada tabel agar rapi disebut...',
+        options: ['Border', 'Zoom Slider', 'Name Box', 'Sheet Tab'],
+        correct: 0,
+        explanation: 'Border digunakan untuk memberikan garis tepi/pembatas sel dan tabel.'
+      },
+      {
+        id: 'ev4',
+        type: 'mc',
+        topic: 'Analisis Transaksi Keuangan',
+        question: 'Jika Pemasukan di C2 sebesar 850000 dan Pengeluaran di D2 sebesar 200000, rumus saldo bersih pada sel E2 adalah...',
+        options: ['=C2+D2', '=C2-D2', '=C2*D2', '=SUM(C2:D2)'],
+        correct: 1,
+        explanation: 'Saldo bersih harian dihitung dari pemasukan dikurangi pengeluaran, yaitu =C2-D2 (hasilnya 650.000).'
+      },
+      {
+        id: 'ev5',
+        type: 'mc',
+        topic: 'Fungsi MAX & MIN',
+        question: 'Jika data pemasukan harian berada di C2:C6, fungsi untuk mengetahui pemasukan terendah adalah...',
+        options: ['=MAX(C2:C6)', '=MIN(C2:C6)', '=AVERAGE(C2:C6)', '=SUM(C2:C6)'],
+        correct: 1,
+        explanation: '=MIN(C2:C6) mencari nilai terendah pada rentang C2 sampai C6.'
+      },
+      {
+        id: 'ev6',
+        type: 'practical',
+        topic: 'Praktik Rumus SUM',
+        prompt: 'Berdasarkan tabel UMKM "Kopi Nusantara" di bawah, tuliskan rumus fungsi untuk menghitung TOTAL PENDAPATAN pada rentang C2 sampai C6!',
+        placeholder: 'Contoh: =SUM(C2:C6)',
+        acceptedAnswers: ['=sum(c2:c6)'],
+        displayCorrect: '=SUM(C2:C6)',
+        explanation: 'Rumus =SUM(C2:C6) menjumlahkan seluruh pendapatan dari C2 hingga C6 (450000+500000+400000+550000+650000 = 2.550.000).'
+      },
+      {
+        id: 'ev7',
+        type: 'practical',
+        topic: 'Praktik Rumus AVERAGE',
+        prompt: 'Berdasarkan tabel yang sama (C2 sampai C6), tuliskan rumus fungsi untuk menghitung RATA-RATA PENDAPATAN harian!',
+        placeholder: 'Contoh: =AVERAGE(C2:C6)',
+        acceptedAnswers: ['=average(c2:c6)'],
+        displayCorrect: '=AVERAGE(C2:C6)',
+        explanation: 'Rumus =AVERAGE(C2:C6) menghitung rata-rata pendapatan 5 hari (2.550.000 / 5 = 510.000).'
+      },
+      {
+        id: 'ev8',
+        type: 'practical',
+        topic: 'Praktik Perhitungan MAX & MIN',
+        prompt: 'Berapakah hasil angka dari rumus =MAX(C2:C6) pada tabel di bawah? (Tuliskan angkanya, misalnya 650000)',
+        placeholder: 'Contoh: 650000',
+        acceptedAnswers: ['650000', '650.000', 'rp650000', 'rp650.000'],
+        displayCorrect: '650000',
+        explanation: 'Nilai tertinggi pada C2:C6 adalah 650000 (hari Jumat).'
+      }
+    ];
+
+    const EVALUATION_CASE_TABLE = [
+      { row: 2, hari: 'Senin', cup: 18, pendapatan: 450000 },
+      { row: 3, hari: 'Selasa', cup: 20, pendapatan: 500000 },
+      { row: 4, hari: 'Rabu', cup: 16, pendapatan: 400000 },
+      { row: 5, hari: 'Kamis', cup: 22, pendapatan: 550000 },
+      { row: 6, hari: 'Jumat', cup: 26, pendapatan: 650000 }
+    ];
+
+    const RECOMMENDED_QUESTIONS = [
+      'Jelaskan perbedaan Formula dan Function dalam spreadsheet!',
+      'Bagaimana cara menghitung saldo bersih menggunakan =C2-D2?',
+      'Kapan kita memakai rumus =SUM, =AVERAGE, =MAX, dan =MIN?',
+      'Kenapa muncul tanda ####### pada kolom angka?',
+      'Bagaimana cara menghubungkan dan mengimpor data ke Google Sheets?'
+    ];
+
+    // ========================================================================
+    // 2. FUNGSI UTILITAS & EVALUATOR RUMUS SPREADSHEET
+    // ========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      const colorMap = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-700 text-white border-emerald-500',
+        warning: 'bg-amber-600 text-white border-amber-400',
+        error: 'bg-rose-700 text-white border-rose-500'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium animate-fade-up ${colorMap[type] || colorMap.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        el.style.transition = 'all 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 3200);
+    }
+
+    function safeGetStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function safeSetStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (err) {
+        console.warn('Penyimpanan lokal terbatas:', err);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatRupiah(num) {
+      if (typeof num !== 'number' || !isFinite(num)) return String(num);
+      return new Intl.NumberFormat('id-ID').format(num);
+    }
+
+    function colLetterToIndex(letter) {
+      let col = 0;
+      for (let i = 0; i < letter.length; i++) {
+        col = col * 26 + (letter.charCodeAt(i) - 64);
+      }
+      return col - 1;
+    }
+
+    function indexToColLetter(index) {
+      let letter = '';
+      let temp = index + 1;
+      while (temp > 0) {
+        const mod = (temp - 1) % 26;
+        letter = String.fromCharCode(65 + mod) + letter;
+        temp = Math.floor((temp - mod) / 26);
+      }
+      return letter;
+    }
+
+    function expandRange(startRef, endRef) {
+      const m1 = String(startRef).trim().toUpperCase().match(/^([A-Z]+)(\d+)$/);
+      const m2 = String(endRef).trim().toUpperCase().match(/^([A-Z]+)(\d+)$/);
+      if (!m1 || !m2) return [];
+
+      const c1 = colLetterToIndex(m1[1]);
+      const r1 = parseInt(m1[2], 10);
+      const c2 = colLetterToIndex(m2[1]);
+      const r2 = parseInt(m2[2], 10);
+
+      const minC = Math.min(c1, c2);
+      const maxC = Math.max(c1, c2);
+      const minR = Math.min(r1, r2);
+      const maxR = Math.max(r1, r2);
+
+      const result = [];
+      for (let r = minR; r <= maxR; r++) {
+        for (let c = minC; c <= maxC; c++) {
+          result.push(`${indexToColLetter(c)}${r}`);
+        }
+      }
+      return result;
+    }
+
+    // Evaluator rumus real-time untuk SUM, AVERAGE, MAX, MIN dan operasi aritmatika sel
+    function evaluateCell(cellId, gridData, visited = new Set()) {
+      if (visited.has(cellId)) return '#REF!';
+      const raw = gridData[cellId];
+      if (raw === undefined || raw === null || String(raw).trim() === '') return '';
+
+      const str = String(raw).trim();
+      if (!str.startsWith('=')) {
+        const num = Number(str);
+        return !isNaN(num) && str !== '' ? num : str;
+      }
+
+      visited.add(cellId);
+      const expr = str.slice(1).trim().toUpperCase();
+
+      try {
+        const funcMatch = expr.match(/^(SUM|AVERAGE|MAX|MIN)\(([^)]+)\)$/);
+        if (funcMatch) {
+          const funcName = funcMatch[1];
+          const args = funcMatch[2].split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+          const numbers = [];
+
+          for (const part of args) {
+            if (part.includes(':')) {
+              const [s, e] = part.split(':');
+              const refs = expandRange(s, e);
+              if (refs.length === 0) return '#NAME?';
+              for (const ref of refs) {
+                const v = evaluateCell(ref, gridData, new Set(visited));
+                if (typeof v === 'string' && v.startsWith('#')) return v;
+                if (typeof v === 'number' && !isNaN(v)) numbers.push(v);
+              }
+            } else if (/^[A-Z]+\d+$/.test(part)) {
+              const v = evaluateCell(part, gridData, new Set(visited));
+              if (typeof v === 'string' && v.startsWith('#')) return v;
+              if (typeof v === 'number' && !isNaN(v)) numbers.push(v);
+            } else {
+              const num = Number(part);
+              if (!isNaN(num)) numbers.push(num);
+              else return '#NAME?';
+            }
+          }
+
+          if (numbers.length === 0) return funcName === 'SUM' ? 0 : '#DIV/0!';
+          if (funcName === 'SUM') return numbers.reduce((a, b) => a + b, 0);
+          if (funcName === 'AVERAGE') {
+            return Math.round((numbers.reduce((a, b) => a + b, 0) / numbers.length) * 100) / 100;
+          }
+          if (funcName === 'MAX') return Math.max(...numbers);
+          if (funcName === 'MIN') return Math.min(...numbers);
+        }
+
+        // Operasi aritmatika langsung dengan referensi sel seperti =C2-D2
+        const mathExpr = expr.replace(/\b([A-Z]+\d+)\b/g, (match) => {
+          const v = evaluateCell(match, gridData, new Set(visited));
+          if (typeof v === 'number') return String(v);
+          if (v === '') return '0';
+          throw new Error('VALUE_ERR');
+        });
+
+        if (/^[0-9+\-*/().\s]+$/.test(mathExpr)) {
+          const val = Function(`"use strict"; return (${mathExpr})`)();
+          if (!isFinite(val)) return '#DIV/0!';
+          return Math.round(val * 100) / 100;
+        }
+
+        return '#NAME?';
+      } catch (err) {
+        if (err && err.message === 'VALUE_ERR') return '#VALUE!';
+        return '#ERROR!';
+      }
+    }
+
+    // Konversi tautan Google Sheets menjadi URL embed/preview yang valid
+    function buildGoogleSheetsEmbedUrl(rawUrl) {
+      const trimmed = String(rawUrl || '').trim();
+      if (!trimmed) return '';
+      try {
+        const url = new URL(trimmed);
+        if (!url.hostname.includes('docs.google.com') || !url.pathname.includes('/spreadsheets/')) {
+          return '';
+        }
+        // Jika sudah berbentuk pubhtml atau preview
+        if (url.pathname.includes('/pubhtml') || url.pathname.includes('/preview')) {
+          if (!url.searchParams.has('widget')) url.searchParams.set('widget', 'true');
+          if (!url.searchParams.has('headers')) url.searchParams.set('headers', 'false');
+          return url.toString();
+        }
+        // Ekstrak ID spreadsheet dari /spreadsheets/d/<ID>/...
+        const match = url.pathname.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+        if (match && match[1]) {
+          return `https://docs.google.com/spreadsheets/d/${match[1]}/preview`;
+        }
+        return '';
+      } catch {
+        return '';
+      }
+    }
+
+    // ========================================================================
+    // 3. STATE APLIKASI TERPUSAT
+    // ========================================================================
+    const state = {
+      student: safeGetStorage(STORAGE_KEYS.STUDENT, null),
+      progress: safeGetStorage(STORAGE_KEYS.PROGRESS, DEFAULT_PROGRESS),
+      gridData: safeGetStorage(STORAGE_KEYS.SHEET, INITIAL_SPREADSHEET_DATA),
+      rowCount: 11,
+      activeCell: 'C7',
+      checkFeedback: null,
+      gsheetsUrl: (() => {
+        try {
+          return localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || DEFAULT_GSHEETS_URL;
+        } catch {
+          return DEFAULT_GSHEETS_URL;
+        }
+      })(),
+      gsheetsEmbedVisible: true,
+      activeTab: 'beranda',
+      mobileMenuOpen: false,
+      selectedModuleIdx: 0,
+      selectedUiPartId: 'cell',
+      quizCurrentIdx: 0,
+      quizAnswers: {},
+      quizSubmitted: false,
+      quizConfirmOpen: false,
+      evalAnswers: {},
+      evalSubmitted: false,
+      profileEditing: false,
+      chatInput: '',
+      chatLoading: false,
+      chatMessages: safeGetStorage(STORAGE_KEYS.CHAT, [
+        {
+          id: 1,
+          role: 'ai',
+          text: 'Halo! Saya adalah AI Tutor SPREADSMART. Silakan tanyakan materi Pertemuan 1–3, cara memakai rumus =SUM, =AVERAGE, =MAX, =MIN, atau penggunaan Google Sheets untuk akuntansi UMKM.',
+          time: 'Baru saja'
+        }
+      ])
+    };
+
+    function logActivity(title, type, detail = '') {
+      const entry = {
+        id: Date.now() + Math.random(),
+        title,
+        type,
+        detail,
+        timestamp: new Date().toLocaleString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        })
+      };
+      state.progress.activities = [entry, ...(state.progress.activities || [])].slice(0, 30);
+      safeSetStorage(STORAGE_KEYS.PROGRESS, state.progress);
+    }
+
+    function getMetrics() {
+      const totalModules = LEARNING_MODULES.length;
+      const completedCount = (state.progress.completedModules || []).length;
+      const modulePercent = Math.round((completedCount / totalModules) * 100);
+      const quizList = state.progress.quizHistory || [];
+      const evalList = state.progress.evalHistory || [];
+      const bestQuizScore = quizList.length > 0 ? Math.max(...quizList.map((q) => q.score)) : null;
+      const latestQuiz = quizList[0] || null;
+      const latestEval = evalList[0] || null;
+      const overallProgress = Math.round(
+        (completedCount / totalModules) * 60 +
+          (quizList.length > 0 ? 20 : 0) +
+          (evalList.length > 0 ? 20 : 0)
+      );
+      return {
+        totalModules,
+        completedCount,
+        modulePercent,
+        bestQuizScore,
+        latestQuiz,
+        latestEval,
+        overallProgress
+      };
+    }
+
+    // ========================================================================
+    // 4. AI TUTOR LOKAL CERDAS
+    // ========================================================================
+    function generateAiTutorReply(question) {
+      const q = String(question || '').toLowerCase();
+
+      if (q.includes('formula') && q.includes('function')) {
+        return (
+          'Perbedaan Formula dan Function:\n' +
+          '• Formula adalah rumus yang disusun menggunakan operator aritmatika (+, -, *, /), contohnya =C2-D2 untuk mencari saldo bersih.\n' +
+          '• Function adalah fungsi bawaan spreadsheet untuk mengolah rentang data, contohnya =SUM(C2:C6).\n' +
+          '• Keduanya wajib diawali tanda sama dengan (=).'
+        );
+      }
+
+      if (q.includes('saldo') || q.includes('c2-d2') || q.includes('kurang')) {
+        return (
+          'Untuk menghitung Saldo Bersih harian pada baris 2 ketika Pemasukan ada di C2 dan Pengeluaran ada di D2:\n' +
+          '• Ketik rumus =C2-D2 pada sel E2 lalu tekan Enter.\n' +
+          '• Jika C2 = 850000 dan D2 = 200000, maka hasilnya otomatis menjadi 650.000.'
+        );
+      }
+
+      if (q.includes('sum') || q.includes('average') || q.includes('max') || q.includes('min') || q.includes('rumus')) {
+        return (
+          'Ringkasan 4 fungsi dasar pada rentang data C2:C6:\n' +
+          '• =SUM(C2:C6) : menjumlahkan seluruh nilai dari C2 sampai C6.\n' +
+          '• =AVERAGE(C2:C6) : menghitung nilai rata-rata dari C2 sampai C6.\n' +
+          '• =MAX(C2:C6) : mencari nilai tertinggi dari C2 sampai C6.\n' +
+          '• =MIN(C2:C6) : mencari nilai terendah dari C2 sampai C6.'
+        );
+      }
+
+      if (q.includes('###') || q.includes('pagar') || q.includes('lebar')) {
+        return (
+          'Tanda ####### muncul karena lebar kolom (Column Width) belum cukup lebar untuk menampilkan seluruh digit angka.\n' +
+          '• Solusinya: perlebar kolom yang bersangkutan atau gunakan format angka yang ringkas.'
+        );
+      }
+
+      if (q.includes('google sheets') || q.includes('sheet') || q.includes('csv') || q.includes('link')) {
+        return (
+          'Pada menu Simulasi Spreadsheet, tersedia panel Tampilan & Penggunaan Google Sheets:\n' +
+          '1. Tempelkan tautan Google Sheets kamu (mode berbagi "Siapa saja yang memiliki link dapat melihat" agar tampil di pratinjau).\n' +
+          '2. Klik Tampilkan / Perbarui Pratinjau atau buka di tab baru.\n' +
+          '3. Gunakan tombol Unduh CSV (Google Sheets) untuk mengunduh data tabel dan mengimpornya ke Google Sheets (File -> Impor -> Unggah).'
+        );
+      }
+
+      return (
+        'AI Tutor siap membantu kamu belajar Spreadsheet Akuntansi (Kelas X AKL):\n' +
+        '• Pertemuan 1: Pengertian spreadsheet, perbandingan aplikasi, dan bagian antarmuka.\n' +
+        '• Pertemuan 2: Tipe data teks, angka, tanggal, serta pemformatan tabel.\n' +
+        '• Pertemuan 3: Rumus =C2-D2 dan fungsi =SUM, =AVERAGE, =MAX, =MIN.\n' +
+        'Coba klik salah satu pertanyaan rekomendasi di bawah untuk contoh penjelasan spesifik!'
+      );
+    }
+
+    // ========================================================================
+    // 5. EKSPOR CSV & UNDUH KODE APLIKASI
+    // ========================================================================
+    function exportSheetToCsv() {
+      const cols = ['A', 'B', 'C', 'D', 'E', 'F'];
+      const lines = [];
+      for (let r = 1; r <= state.rowCount; r++) {
+        const rowCells = cols.map((c) => {
+          const cellId = `${c}${r}`;
+          const raw = state.gridData[cellId] ?? '';
+          const escaped = String(raw).replace(/"/g, '""');
+          return `"${escaped}"`;
+        });
+        lines.push(rowCells.join(','));
+      }
+      const csvContent = '\uFEFF' + lines.join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'spreadsmart-transaksi-umkm.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      logActivity('Mengunduh CSV untuk Google Sheets', 'simulasi', 'spreadsmart-transaksi-umkm.csv');
+      showToast('File CSV berhasil diunduh! Siap diimpor ke Google Sheets.', 'success');
+    }
+
+    function downloadAppSourceCode() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'spreadsmart-ai-akl.html';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      logActivity('Mengunduh Kode Aplikasi SPREADSMART AI', 'simulasi', 'spreadsmart-ai-akl.html');
+      showToast('Kode aplikasi (spreadsmart-ai-akl.html) berhasil diunduh!', 'success');
+    }
+
+    function copyToClipboard(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          () => showToast(successMsg, 'success'),
+          () => fallbackCopy(text, successMsg)
+        );
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch {
+        showToast('Tidak dapat menyalin otomatis di browser ini.', 'warning');
+      }
+      ta.remove();
+    }
+
+    // ========================================================================
+    // 6. KOMPONEN RENDER TIAP HALAMAN
+    // ========================================================================
+    function renderLoginScreen() {
+      return `
+        <div class="min-h-screen bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#1e1b4b] flex items-center justify-center p-4 sm:p-6">
+          <div class="w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 border border-slate-200/30 animate-fade-up">
+            <!-- Panel Kiri -->
+            <div class="lg:col-span-6 bg-gradient-to-br from-[#0F172A] via-blue-950 to-violet-950 text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+              <div class="absolute -top-20 -right-20 w-60 h-60 bg-blue-500/20 rounded-full blur-3xl pointer-events-none"></div>
+              <div class="absolute -bottom-20 -left-20 w-60 h-60 bg-violet-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+              <div class="relative z-10">
+                <div class="inline-flex items-center gap-3 bg-white/10 px-4 py-2 rounded-2xl border border-white/15 mb-6">
+                  <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-violet-500 flex items-center justify-center font-extrabold text-sm">
+                    SS
+                  </div>
+                  <span class="font-extrabold tracking-wide text-sm">
+                    SPREADSMART <span class="text-violet-300">AI</span>
+                  </span>
+                </div>
+
+                <h1 class="text-2xl sm:text-3xl font-extrabold leading-tight">
+                  Media Pembelajaran Interaktif Spreadsheet untuk Akuntansi SMK
+                </h1>
+                <p class="mt-4 text-slate-300 text-sm leading-relaxed">
+                  Belajar konsep lembar kerja elektronik, pemformatan data, rumus & fungsi dasar (=SUM, =AVERAGE, =MAX, =MIN), serta integrasi Google Sheets secara mandiri.
+                </p>
+              </div>
+
+              <div class="relative z-10 mt-8 pt-6 border-t border-white/15 space-y-2 text-xs text-slate-300">
+                <p class="font-bold text-white">SMK Negeri 1 Yogyakarta</p>
+                <p>Program Keahlian Akuntansi dan Keuangan Lembaga (AKL)</p>
+                <p class="text-violet-300 font-semibold">Kelas X / Fase E • Semester Ganjil TA 2026/2027</p>
+              </div>
+            </div>
+
+            <!-- Panel Kanan: Form Login -->
+            <div class="lg:col-span-6 p-8 sm:p-10 flex flex-col justify-center bg-white">
+              <div class="mb-6">
+                <span class="inline-block px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold mb-2">
+                  Portal Masuk Siswa
+                </span>
+                <h2 class="text-2xl font-extrabold text-slate-900">Selamat Datang</h2>
+                <p class="text-sm text-slate-500 mt-1">
+                  Isi nama lengkap dan pilih kelas untuk memulai pembelajaran.
+                </p>
+              </div>
+
+              <form id="login-form" class="space-y-5">
+                <div>
+                  <label for="login-name" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                    Nama Lengkap <span class="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="login-name"
+                    type="text"
+                    required
+                    placeholder="Masukkan nama lengkap siswa"
+                    class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 outline-none text-sm text-slate-800 transition"
+                  />
+                </div>
+
+                <div>
+                  <label for="login-kelas" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                    Pilih Kelas <span class="text-rose-500">*</span>
+                  </label>
+                  <select
+                    id="login-kelas"
+                    class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 outline-none text-sm font-semibold text-slate-800 bg-white transition"
+                  >
+                    <option value="X AKL 1">X AKL 1</option>
+                    <option value="X AKL 2">X AKL 2</option>
+                  </select>
+                </div>
+
+                <p id="login-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 px-3.5 py-2.5 rounded-xl"></p>
+
+                <button
+                  type="submit"
+                  class="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 text-white font-bold text-sm shadow-lg shadow-blue-600/25 transition active:scale-[0.99]"
+                >
+                  Mulai Belajar
+                </button>
+              </form>
+
+              <p class="mt-6 text-center text-xs text-slate-400">
+                Tanpa password • Identitas dan progres tersimpan di browser
+              </p>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBerandaView(metrics) {
+      const lastAct = (state.progress.activities && state.progress.activities[0]) || null;
+      const completedSet = new Set(state.progress.completedModules || []);
+
+      return `
+        <div class="space-y-6 animate-fade-up">
+          <!-- Hero Sapaan -->
+          <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-violet-950 text-white p-6 sm:p-8 lg:p-10 shadow-xl">
+            <div class="absolute right-0 top-0 w-72 h-72 bg-blue-500/15 rounded-full blur-3xl -translate-y-1/3 translate-x-1/3 pointer-events-none"></div>
+            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+              <div class="max-w-2xl">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-blue-200 mb-3">
+                  <span>Kelas ${escapeHtml(state.student.kelas)}</span>
+                  <span>•</span>
+                  <span>SMK Negeri 1 Yogyakarta</span>
+                  <span>•</span>
+                  <span>Fase E (2026/2027)</span>
+                </div>
+                <h1 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold leading-tight">
+                  Halo, <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-violet-300">${escapeHtml(state.student.name)}</span>!
+                </h1>
+                <p class="mt-3 text-slate-300 text-sm sm:text-base leading-relaxed">
+                  Selamat datang di <strong>SPREADSMART AI</strong>, media pembelajaran interaktif aplikasi spreadsheet untuk siswa Program Keahlian Akuntansi dan Keuangan Lembaga (AKL). Pelajari materi 3 pertemuan, praktik rumus langsung, hubungkan Google Sheets, dan uji pemahamanmu.
+                </p>
+                <div class="mt-6 flex flex-wrap gap-3">
+                  <button
+                    data-nav="materi"
+                    class="px-6 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 text-white font-bold text-sm shadow-lg shadow-blue-600/30 transition"
+                  >
+                    Mulai Belajar
+                  </button>
+                  <button
+                    data-nav="simulasi"
+                    class="px-5 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-sm transition"
+                  >
+                    Buka Simulasi & Google Sheets
+                  </button>
+                </div>
+              </div>
+
+              <div class="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-5 shrink-0 min-w-[220px]">
+                <p class="text-xs uppercase tracking-wider text-violet-200 font-bold">Progres Belajar</p>
+                <p class="text-4xl font-extrabold text-white mt-1">${metrics.overallProgress}%</p>
+                <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mt-3">
+                  <div class="h-full bg-gradient-to-r from-blue-400 to-violet-400 rounded-full transition-all duration-500" style="width:${metrics.overallProgress}%"></div>
+                </div>
+                <p class="text-xs text-slate-300 mt-2.5">
+                  ${metrics.completedCount} dari ${metrics.totalModules} Pertemuan selesai
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4 Kartu Ringkasan -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div data-nav="materi" class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-blue-400 hover:shadow-md transition cursor-pointer">
+              <span class="text-xs font-bold text-blue-600 uppercase">Total Pertemuan</span>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">3 Pertemuan</p>
+              <p class="text-xs text-slate-500 mt-1">
+                Selesai: <strong>${metrics.completedCount}/${metrics.totalModules}</strong> (${metrics.modulePercent}%)
+              </p>
+            </div>
+
+            <div data-nav="kuis" class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-violet-400 hover:shadow-md transition cursor-pointer">
+              <span class="text-xs font-bold text-violet-600 uppercase">Nilai Kuis</span>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">
+                ${metrics.bestQuizScore !== null ? metrics.bestQuizScore : '—'}
+                <span class="text-sm font-medium text-slate-400">/ 100</span>
+              </p>
+              <p class="text-xs text-slate-500 mt-1">
+                ${state.progress.quizHistory.length}x percobaan kuis
+              </p>
+            </div>
+
+            <div data-nav="evaluasi" class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-emerald-400 hover:shadow-md transition cursor-pointer">
+              <span class="text-xs font-bold text-emerald-600 uppercase">Nilai Evaluasi</span>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">
+                ${metrics.latestEval ? metrics.latestEval.score : '—'}
+                <span class="text-sm font-medium text-slate-400">/ 100</span>
+              </p>
+              <p class="text-xs text-slate-500 mt-1">
+                ${metrics.latestEval ? 'Sudah dinilai' : 'Belum dikerjakan'}
+              </p>
+            </div>
+
+            <div data-nav="progres" class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-400 hover:shadow-md transition cursor-pointer">
+              <span class="text-xs font-bold text-slate-500 uppercase">Aktivitas Terakhir</span>
+              <p class="text-sm font-extrabold text-slate-900 mt-1.5 line-clamp-1">
+                ${lastAct ? escapeHtml(lastAct.title) : 'Belum ada aktivitas'}
+              </p>
+              <p class="text-xs text-slate-400 mt-1">
+                ${lastAct ? escapeHtml(lastAct.timestamp) : 'Mulai dari Materi Pembelajaran'}
+              </p>
+            </div>
+          </div>
+
+          <!-- Ringkasan Pertemuan & Fitur -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-3">
+              <div class="flex items-center justify-between mb-2">
+                <h2 class="text-lg font-extrabold text-slate-900">Ringkasan 3 Pertemuan</h2>
+                <button data-nav="materi" class="text-xs font-bold text-blue-600 hover:underline">Buka Materi →</button>
+              </div>
+              ${LEARNING_MODULES.map((mod, idx) => {
+                const isDone = completedSet.has(mod.id);
+                return `
+                  <div data-open-module="${idx}" class="p-4 rounded-xl border border-slate-200 hover:border-blue-400 bg-slate-50/60 hover:bg-blue-50/30 transition cursor-pointer flex items-center justify-between gap-4">
+                    <div>
+                      <span class="text-xs font-bold text-violet-700">${escapeHtml(mod.pertemuan)} • ${escapeHtml(mod.duration)}</span>
+                      <h3 class="text-sm sm:text-base font-bold text-slate-900 mt-0.5">${escapeHtml(mod.title)}</h3>
+                      <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(mod.subtitle)}</p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-xs font-bold shrink-0 ${
+                      isDone
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        : 'bg-white text-slate-600 border border-slate-200'
+                    }">
+                      ${isDone ? 'Selesai' : 'Pelajari'}
+                    </span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="lg:col-span-4 bg-gradient-to-br from-blue-600 to-violet-700 text-white rounded-2xl p-6 shadow-md flex flex-col justify-between">
+              <div>
+                <span class="inline-block px-2.5 py-1 rounded-lg bg-white/15 text-xs font-bold mb-3">
+                  Asisten Belajar & Praktik
+                </span>
+                <h3 class="text-xl font-extrabold">Butuh Bantuan Rumus?</h3>
+                <p class="text-xs sm:text-sm text-blue-100 mt-2 leading-relaxed">
+                  Gunakan <strong>AI Tutor</strong> untuk bertanya seputar perbedaan formula dan function, cara menghitung saldo kas, atau gunakan <strong>Simulasi Spreadsheet</strong> dan <strong>Google Sheets</strong>.
+                </p>
+              </div>
+              <div class="mt-6 space-y-2.5">
+                <button data-nav="aitutor" class="w-full py-2.5 px-4 rounded-xl bg-white text-blue-700 hover:bg-blue-50 font-bold text-xs transition">
+                  Tanya AI Tutor
+                </button>
+                <button data-nav="kuis" class="w-full py-2.5 px-4 rounded-xl bg-white/15 hover:bg-white/20 text-white font-bold text-xs transition">
+                  Kerjakan Kuis (10 Soal)
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMateriView() {
+      const mod = LEARNING_MODULES[state.selectedModuleIdx] || LEARNING_MODULES[0];
+      const completedSet = new Set(state.progress.completedModules || []);
+      const isDone = completedSet.has(mod.id);
+      const activeUiPart = UI_PARTS.find((p) => p.id === state.selectedUiPartId) || UI_PARTS[7];
+
+      return `
+        <div class="space-y-6 animate-fade-up">
+          <!-- Pemilih Pertemuan -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Materi Pembelajaran</span>
+                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Spreadsheet Akuntansi (3 Pertemuan)</h1>
+              </div>
+              <span class="text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 self-start">
+                Selesai: ${completedSet.size} / ${LEARNING_MODULES.length} Pertemuan
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              ${LEARNING_MODULES.map((m, idx) => {
+                const active = idx === state.selectedModuleIdx;
+                const done = completedSet.has(m.id);
+                return `
+                  <button
+                    data-select-module="${idx}"
+                    class="p-3.5 rounded-xl border-2 text-left transition flex items-center justify-between gap-2 ${
+                      active
+                        ? 'border-blue-600 bg-blue-50/70'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }"
+                  >
+                    <div class="min-w-0">
+                      <span class="text-[11px] font-bold text-violet-700 block">${escapeHtml(m.pertemuan)}</span>
+                      <span class="text-xs sm:text-sm font-bold text-slate-900 truncate block">${escapeHtml(m.title)}</span>
+                    </div>
+                    <span class="text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                      done ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'
+                    }">
+                      ${done ? '✓' : idx + 1}
+                    </span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Isi Materi Aktif -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-8">
+            <div class="border-b border-slate-200 pb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <span class="px-3 py-1 rounded-full bg-violet-100 text-violet-800 text-xs font-extrabold">
+                  ${escapeHtml(mod.pertemuan)} • ${escapeHtml(mod.duration)}
+                </span>
+                <h2 class="text-2xl font-extrabold text-slate-900 mt-2">${escapeHtml(mod.title)}</h2>
+                <p class="text-sm text-slate-600 mt-1">${escapeHtml(mod.subtitle)}</p>
+              </div>
+              ${
+                isDone
+                  ? '<span class="px-3.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold self-start">✓ Sudah Diselesaikan</span>'
+                  : ''
+              }
+            </div>
+
+            ${mod.topics.map((topic) => {
+              let extraHtml = '';
+
+              if (topic.points) {
+                extraHtml = `
+                  <ul class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                    ${topic.points.map((pt) => `
+                      <li class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs sm:text-sm text-slate-700">
+                        • ${escapeHtml(pt)}
+                      </li>
+                    `).join('')}
+                  </ul>
+                `;
+              }
+
+              if (topic.comparison) {
+                extraHtml = `
+                  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+                    ${topic.comparison.map((app) => `
+                      <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/60">
+                        <span class="inline-block px-2.5 py-0.5 rounded bg-blue-100 text-blue-700 text-[11px] font-bold mb-2">
+                          ${escapeHtml(app.badge)}
+                        </span>
+                        <h4 class="font-extrabold text-slate-900 text-sm sm:text-base">${escapeHtml(app.name)}</h4>
+                        <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">${escapeHtml(app.desc)}</p>
+                      </div>
+                    `).join('')}
+                  </div>
+                `;
+              }
+
+              if (topic.interactiveDiagram) {
+                extraHtml = `
+                  <div class="rounded-2xl border border-slate-200 bg-slate-900 text-white p-4 sm:p-6 space-y-4">
+                    <div class="rounded-xl overflow-hidden border border-slate-700 bg-white text-slate-800 text-xs">
+                      <div data-ui-part="title" class="px-3 py-1.5 flex justify-between cursor-pointer ${
+                        activeUiPart.id === 'title' ? 'bg-blue-600 text-white font-bold' : 'bg-[#0F172A] text-slate-200'
+                      }">
+                        <span>Buku_Kas_UMKM.xlsx</span>
+                        <span>[Title Bar]</span>
+                      </div>
+                      <div data-ui-part="tab" class="px-3 py-1.5 flex gap-4 border-b cursor-pointer ${
+                        activeUiPart.id === 'tab' ? 'bg-violet-600 text-white font-bold' : 'bg-slate-100 text-slate-700'
+                      }">
+                        <span>File</span><span>Home</span><span>Insert</span><span>Formulas</span>
+                        <span class="ml-auto">[Tab Menu]</span>
+                      </div>
+                      <div data-ui-part="ribbon" class="px-3 py-2 border-b flex flex-wrap gap-2 cursor-pointer ${
+                        activeUiPart.id === 'ribbon' ? 'bg-blue-100 text-blue-900 font-bold' : 'bg-slate-50'
+                      }">
+                        <span class="px-2 py-0.5 bg-white border rounded">Bold</span>
+                        <span class="px-2 py-0.5 bg-white border rounded">Border</span>
+                        <span class="px-2 py-0.5 bg-white border rounded">Number Format</span>
+                        <span class="ml-auto text-slate-500">[Ribbon]</span>
+                      </div>
+                      <div class="grid grid-cols-12 border-b border-slate-300">
+                        <div data-ui-part="namebox" class="col-span-3 sm:col-span-2 px-3 py-1.5 border-r font-mono font-bold cursor-pointer ${
+                          activeUiPart.id === 'namebox' ? 'bg-violet-600 text-white' : 'bg-slate-50'
+                        }">C2</div>
+                        <div data-ui-part="formulabar" class="col-span-9 sm:col-span-10 px-3 py-1.5 font-mono flex justify-between cursor-pointer ${
+                          activeUiPart.id === 'formulabar' ? 'bg-blue-600 text-white' : ''
+                        }">
+                          <span>fx | 850000</span>
+                          <span>[Formula Bar]</span>
+                        </div>
+                      </div>
+                      <div data-ui-part="worksheet" class="overflow-x-auto cursor-pointer">
+                        <table class="w-full border-collapse text-left">
+                          <thead>
+                            <tr data-ui-part="column" class="${
+                              activeUiPart.id === 'column' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
+                            }">
+                              <th class="w-10 border p-1.5 text-center">#</th>
+                              <th class="border p-1.5 text-center">A (Column)</th>
+                              <th class="border p-1.5 text-center">B (Column)</th>
+                              <th class="border p-1.5 text-center">C (Column)</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <td data-ui-part="row" class="border p-1.5 text-center font-bold ${
+                                activeUiPart.id === 'row' ? 'bg-violet-600 text-white' : 'bg-slate-100'
+                              }">1</td>
+                              <td class="border p-1.5 font-bold">Tanggal</td>
+                              <td class="border p-1.5 font-bold">Keterangan</td>
+                              <td class="border p-1.5 font-bold">Pemasukan</td>
+                            </tr>
+                            <tr>
+                              <td data-ui-part="row" class="border p-1.5 text-center font-bold ${
+                                activeUiPart.id === 'row' ? 'bg-violet-600 text-white' : 'bg-slate-100'
+                              }">2</td>
+                              <td class="border p-1.5">01/12/2026</td>
+                              <td class="border p-1.5">Penjualan Kue</td>
+                              <td data-ui-part="cell" class="border-2 border-blue-600 p-1.5 text-right font-bold ${
+                                activeUiPart.id === 'cell' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-900'
+                              }">850.000 (Cell C2)</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                      <div class="flex flex-wrap items-center justify-between bg-slate-100 border-t px-3 py-1.5 text-[11px] gap-2">
+                        <span data-ui-part="sheettab" class="px-2 py-0.5 rounded cursor-pointer font-bold ${
+                          activeUiPart.id === 'sheettab' ? 'bg-violet-600 text-white' : 'bg-white text-blue-700 border'
+                        }">Kas_UMKM [Sheet Tab]</span>
+                        <span data-ui-part="statusbar" class="cursor-pointer px-2 rounded ${
+                          activeUiPart.id === 'statusbar' ? 'bg-blue-600 text-white' : 'text-slate-600'
+                        }">Ready [Status Bar]</span>
+                        <span data-ui-part="zoom" class="cursor-pointer px-2 rounded font-semibold ${
+                          activeUiPart.id === 'zoom' ? 'bg-violet-600 text-white' : 'text-slate-700'
+                        }">100% [Zoom Slider]</span>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5">
+                      ${UI_PARTS.map((p) => `
+                        <button
+                          data-ui-part="${p.id}"
+                          class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                            p.id === activeUiPart.id
+                              ? 'bg-violet-600 text-white'
+                              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                          }"
+                        >
+                          ${escapeHtml(p.name)}
+                        </button>
+                      `).join('')}
+                    </div>
+
+                    <div class="p-4 rounded-xl bg-slate-800 border border-slate-700">
+                      <p class="text-sm font-bold text-blue-300">${escapeHtml(activeUiPart.name)}</p>
+                      <p class="text-xs sm:text-sm text-slate-200 mt-1">${escapeHtml(activeUiPart.desc)}</p>
+                    </div>
+                  </div>
+                `;
+              }
+
+              if (topic.dataTypes) {
+                extraHtml = `
+                  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+                    ${topic.dataTypes.map((dt) => `
+                      <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50">
+                        <h4 class="font-extrabold text-slate-900 text-sm">${escapeHtml(dt.type)}</h4>
+                        <p class="text-xs font-semibold text-violet-700 mt-1">Posisi: ${escapeHtml(dt.align)}</p>
+                        <p class="mt-2 p-2 rounded-lg bg-white border border-slate-200 font-mono text-xs text-slate-700">${escapeHtml(dt.example)}</p>
+                        <p class="text-xs text-slate-500 mt-2">${escapeHtml(dt.note)}</p>
+                      </div>
+                    `).join('')}
+                  </div>
+                `;
+              }
+
+              if (topic.formattingTools) {
+                extraHtml = `
+                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2">
+                    ${topic.formattingTools.map((ft) => `
+                      <div class="p-4 rounded-xl border border-slate-200 bg-white">
+                        <span class="inline-block px-2.5 py-0.5 rounded bg-violet-100 text-violet-800 font-bold text-xs">${escapeHtml(ft.tool)}</span>
+                        <p class="text-xs text-slate-600 mt-2 leading-relaxed">${escapeHtml(ft.desc)}</p>
+                      </div>
+                    `).join('')}
+                  </div>
+                `;
+              }
+
+              if (topic.sampleTable) {
+                extraHtml = `
+                  <div class="overflow-x-auto rounded-xl border border-slate-300 mt-2">
+                    <table class="w-full text-xs sm:text-sm border-collapse bg-white">
+                      <thead>
+                        <tr class="bg-[#0F172A] text-white">
+                          <th colspan="4" class="p-2.5 text-center font-extrabold">BUKU KAS HARIAN — UMKM TOKO SUKSES JAYA</th>
+                        </tr>
+                        <tr class="bg-blue-600 text-white">
+                          <th class="p-2 border border-blue-500 text-center">Tanggal</th>
+                          <th class="p-2 border border-blue-500 text-left">Keterangan</th>
+                          <th class="p-2 border border-blue-500 text-right">Pemasukan</th>
+                          <th class="p-2 border border-blue-500 text-right">Pengeluaran</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-200">
+                        <tr>
+                          <td class="p-2 border-x">01/12/2026</td>
+                          <td class="p-2 border-x">Penjualan Barang Tunai</td>
+                          <td class="p-2 border-x text-right font-mono">1.450.000</td>
+                          <td class="p-2 border-x text-right font-mono">0</td>
+                        </tr>
+                        <tr class="bg-slate-50">
+                          <td class="p-2 border-x">02/12/2026</td>
+                          <td class="p-2 border-x">Pembelian Kemasan</td>
+                          <td class="p-2 border-x text-right font-mono">0</td>
+                          <td class="p-2 border-x text-right font-mono">320.000</td>
+                        </tr>
+                        <tr class="bg-blue-50 font-bold text-slate-900">
+                          <td colspan="2" class="p-2 border-x text-right">Total</td>
+                          <td class="p-2 border-x text-right font-mono text-blue-700">1.450.000</td>
+                          <td class="p-2 border-x text-right font-mono text-rose-600">320.000</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                `;
+              }
+
+              if (topic.functionsList) {
+                extraHtml = `
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                    ${topic.functionsList.map((fn) => `
+                      <div class="p-5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="px-3 py-1 rounded-lg bg-blue-600 text-white font-extrabold text-xs sm:text-sm">${escapeHtml(fn.name)}</span>
+                          <code class="text-xs font-mono bg-white px-2.5 py-1 rounded border border-slate-200 text-violet-700 font-bold">${escapeHtml(fn.example)}</code>
+                        </div>
+                        <p class="text-xs font-mono text-slate-500">Sintaks: ${escapeHtml(fn.syntax)}</p>
+                        <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">${escapeHtml(fn.desc)}</p>
+                      </div>
+                    `).join('')}
+                  </div>
+                `;
+              }
+
+              if (topic.caseStudy) {
+                extraHtml = `
+                  <div class="space-y-4 pt-2">
+                    <div class="overflow-x-auto rounded-xl border border-slate-300">
+                      <table class="w-full text-xs sm:text-sm border-collapse bg-white">
+                        <thead>
+                          <tr class="bg-slate-800 text-white">
+                            <th class="p-2 border border-slate-700 text-center w-12">Baris</th>
+                            <th class="p-2 border border-slate-700 text-left">Kolom A (Hari)</th>
+                            <th class="p-2 border border-slate-700 text-left">Kolom B (Produk)</th>
+                            <th class="p-2 border border-slate-700 text-right">Kolom C (Omzet)</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200">
+                          <tr><td class="p-2 text-center bg-slate-100 font-bold">2</td><td class="p-2">Senin</td><td class="p-2">Batik Tulis</td><td class="p-2 text-right font-mono">1200000</td></tr>
+                          <tr><td class="p-2 text-center bg-slate-100 font-bold">3</td><td class="p-2">Selasa</td><td class="p-2">Batik Cap</td><td class="p-2 text-right font-mono">950000</td></tr>
+                          <tr><td class="p-2 text-center bg-slate-100 font-bold">4</td><td class="p-2">Rabu</td><td class="p-2">Kemeja Batik</td><td class="p-2 text-right font-mono">1500000</td></tr>
+                          <tr><td class="p-2 text-center bg-slate-100 font-bold">5</td><td class="p-2">Kamis</td><td class="p-2">Syal Batik</td><td class="p-2 text-right font-mono">850000</td></tr>
+                          <tr><td class="p-2 text-center bg-slate-100 font-bold">6</td><td class="p-2">Jumat</td><td class="p-2">Sarimbit</td><td class="p-2 text-right font-mono">2000000</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div class="p-4 rounded-xl bg-blue-50 border border-blue-200 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div class="bg-white p-3 rounded-lg border border-blue-100">
+                        <p class="font-bold text-slate-800">Total Omzet: <code class="text-blue-700">=SUM(C2:C6)</code></p>
+                        <p class="text-slate-600 mt-0.5">Hasil: 6.500.000</p>
+                      </div>
+                      <div class="bg-white p-3 rounded-lg border border-blue-100">
+                        <p class="font-bold text-slate-800">Rata-rata: <code class="text-violet-700">=AVERAGE(C2:C6)</code></p>
+                        <p class="text-slate-600 mt-0.5">Hasil: 1.300.000</p>
+                      </div>
+                      <div class="bg-white p-3 rounded-lg border border-blue-100">
+                        <p class="font-bold text-slate-800">Tertinggi: <code class="text-emerald-700">=MAX(C2:C6)</code></p>
+                        <p class="text-slate-600 mt-0.5">Hasil: 2.000.000</p>
+                      </div>
+                      <div class="bg-white p-3 rounded-lg border border-blue-100">
+                        <p class="font-bold text-slate-800">Terendah: <code class="text-rose-700">=MIN(C2:C6)</code></p>
+                        <p class="text-slate-600 mt-0.5">Hasil: 850.000</p>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }
+
+              return `
+                <section class="space-y-2.5">
+                  <h3 class="text-lg font-extrabold text-slate-900">${escapeHtml(topic.heading)}</h3>
+                  <p class="text-sm text-slate-700 leading-relaxed">${escapeHtml(topic.content)}</p>
+                  ${extraHtml}
+                </section>
+              `;
+            }).join('')}
+
+            <!-- Rangkuman -->
+            <div class="p-5 rounded-2xl bg-slate-900 text-white space-y-2.5">
+              <h4 class="font-extrabold text-sm sm:text-base text-violet-300">Rangkuman ${escapeHtml(mod.pertemuan)}</h4>
+              <ul class="space-y-1.5 text-xs sm:text-sm text-slate-200">
+                ${mod.summary.map((s) => `<li>✓ ${escapeHtml(s)}</li>`).join('')}
+              </ul>
+            </div>
+
+            <!-- Navigasi Sebelumnya / Selesai / Selanjutnya -->
+            <div class="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <button
+                id="prev-module-btn"
+                ${state.selectedModuleIdx === 0 ? 'disabled' : ''}
+                class="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 disabled:opacity-40 transition"
+              >
+                ← Pertemuan Sebelumnya
+              </button>
+
+              <button
+                data-complete-module="${mod.id}"
+                class="w-full sm:w-auto px-6 py-3 rounded-xl font-bold text-xs sm:text-sm transition ${
+                  isDone
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    : 'bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 text-white shadow-sm'
+                }"
+              >
+                ${isDone ? '✓ Pertemuan Sudah Selesai' : 'Tandai Selesai Belajar'}
+              </button>
+
+              ${
+                state.selectedModuleIdx < LEARNING_MODULES.length - 1
+                  ? `<button id="next-module-btn" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm transition">
+                      Pertemuan Selanjutnya →
+                    </button>`
+                  : `<button data-nav="simulasi" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs sm:text-sm transition">
+                      Lanjut ke Simulasi →
+                    </button>`
+              }
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSimulasiView() {
+      const cols = ['A', 'B', 'C', 'D', 'E', 'F'];
+      const activeRaw = state.gridData[state.activeCell] ?? '';
+      const embedUrl = buildGoogleSheetsEmbedUrl(state.gsheetsUrl);
+
+      return `
+        <div class="space-y-6 animate-fade-up">
+          <!-- Panel Kontrol Simulator -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-violet-600">Praktik Mandiri</span>
+                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">Simulator Spreadsheet Interaktif</h1>
+                <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                  Data transaksi UMKM: isi saldo bersih (<code class="bg-slate-100 px-1.5 py-0.5 rounded font-bold">=C2-D2</code>) dan lengkapi baris 7–10 dengan <code class="bg-slate-100 px-1.5 py-0.5 rounded font-bold">=SUM(C2:C6)</code>, <code class="bg-slate-100 px-1.5 py-0.5 rounded font-bold">=AVERAGE(C2:C6)</code>, <code class="bg-slate-100 px-1.5 py-0.5 rounded font-bold">=MAX(C2:C6)</code>, <code class="bg-slate-100 px-1.5 py-0.5 rounded font-bold">=MIN(C2:C6)</code>.
+                </p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="sim-add-row" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">
+                  + Tambah Baris
+                </button>
+                <button id="sim-clear-cell" class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition">
+                  Hapus Sel (${escapeHtml(state.activeCell)})
+                </button>
+                <button id="sim-reset" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">
+                  Reset Tabel
+                </button>
+                <button id="sim-check" class="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 text-white text-xs font-bold shadow-sm transition">
+                  Periksa Hasil
+                </button>
+              </div>
+            </div>
+
+            <!-- Sisipkan rumus cepat -->
+            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs">
+              <span class="font-semibold text-slate-500">Sisipkan ke ${escapeHtml(state.activeCell)}:</span>
+              ${['=C2-D2', '=SUM(C2:C6)', '=AVERAGE(C2:C6)', '=MAX(C2:C6)', '=MIN(C2:C6)'].map((f) => `
+                <button data-insert-formula="${f}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-mono font-bold transition">
+                  ${f}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Grid Spreadsheet -->
+          <div class="bg-white rounded-2xl border border-slate-300 shadow-sm overflow-hidden">
+            <div class="bg-[#0F172A] text-white px-4 py-2 flex items-center justify-between text-xs">
+              <span class="font-bold">Lembar_Kerja_UMKM.xlsx</span>
+              <span class="text-emerald-300 font-semibold">Perhitungan Otomatis Aktif</span>
+            </div>
+
+            <!-- Name Box & Formula Bar -->
+            <div class="flex items-center border-b border-slate-300 bg-slate-50">
+              <div id="sim-namebox" class="w-20 px-3 py-2.5 border-r border-slate-300 font-mono font-extrabold text-sm text-center text-blue-700 bg-white">
+                ${escapeHtml(state.activeCell)}
+              </div>
+              <div class="px-3 py-2 text-slate-400 font-serif italic font-bold border-r border-slate-200 select-none">
+                fx
+              </div>
+              <input
+                id="sim-formula-bar"
+                type="text"
+                value="${escapeHtml(activeRaw)}"
+                placeholder="Ketik teks, angka, atau rumus (contoh: =SUM(C2:C6))..."
+                class="flex-1 px-3 py-2 text-sm font-mono text-slate-800 bg-white outline-none focus:bg-blue-50/40"
+              />
+            </div>
+
+            <!-- Tabel Sel -->
+            <div class="overflow-x-auto">
+              <table class="w-full border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="bg-slate-200/80 text-slate-700 select-none">
+                    <th class="w-12 border border-slate-300 p-2 text-center font-bold">#</th>
+                    ${cols.map((c) => `
+                      <th class="border border-slate-300 p-2 text-center font-extrabold ${
+                        c === 'B' ? 'min-w-[230px]' : 'min-w-[135px]'
+                      } ${state.activeCell.startsWith(c) ? 'bg-blue-100 text-blue-800' : ''}">${c}</th>
+                    `).join('')}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${Array.from({ length: state.rowCount }, (_, idx) => {
+                    const rowNum = idx + 1;
+                    const isHeader = rowNum === 1;
+                    const isSummary = rowNum >= 7 && rowNum <= 10;
+
+                    return `
+                      <tr class="${isHeader ? 'bg-slate-800 text-white font-bold' : ''}">
+                        <td class="border border-slate-300 p-1.5 text-center font-bold select-none ${
+                          isHeader ? 'bg-slate-700 text-slate-200' : 'bg-slate-100 text-slate-600'
+                        }">${rowNum}</td>
+                        ${cols.map((col) => {
+                          const cellId = `${col}${rowNum}`;
+                          const isSelected = state.activeCell === cellId;
+                          const rawVal = state.gridData[cellId] ?? '';
+                          const evalVal = evaluateCell(cellId, state.gridData);
+                          const isNum = typeof evalVal === 'number';
+                          const isErr = typeof evalVal === 'string' && evalVal.startsWith('#');
+                          const displayVal = isSelected ? String(rawVal) : isNum ? formatRupiah(evalVal) : String(evalVal);
+
+                          return `
+                            <td class="border border-slate-300 p-0 ${
+                              isSelected ? 'ring-2 ring-blue-600 z-10 relative' : ''
+                            } ${isSummary && !isHeader && ['C', 'D', 'E'].includes(col) ? 'bg-violet-50/40' : ''}">
+                              <input
+                                type="text"
+                                data-cell-id="${cellId}"
+                                value="${escapeHtml(displayVal)}"
+                                class="sim-cell-input w-full px-2.5 py-2 outline-none bg-transparent text-xs sm:text-sm ${
+                                  isHeader
+                                    ? 'text-white font-bold text-center'
+                                    : isErr
+                                    ? 'text-rose-600 font-extrabold text-center'
+                                    : isNum
+                                    ? 'text-right font-mono font-semibold text-slate-800'
+                                    : 'text-left text-slate-800'
+                                }"
+                              />
+                            </td>
+                          `;
+                        }).join('')}
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="bg-slate-100 border-t border-slate-300 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+              <span>Sel Aktif: <strong id="sim-status-cell">${escapeHtml(state.activeCell)}</strong></span>
+              <span class="font-mono">Isi Asli: <strong id="sim-status-raw">${escapeHtml(activeRaw || '(Kosong)')}</strong></span>
+            </div>
+          </div>
+
+          <!-- Hasil Periksa Otomatis -->
+          ${
+            state.checkFeedback
+              ? `
+                <div class="bg-white rounded-2xl border-2 border-blue-200 p-6 shadow-sm space-y-4">
+                  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                      <h2 class="text-lg font-extrabold text-slate-900">Hasil Pemeriksaan Otomatis</h2>
+                      <p class="text-xs text-slate-500">Pengecekan rumus dan nilai pada tabel transaksi UMKM</p>
+                    </div>
+                    <span class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold self-start ${
+                      state.checkFeedback.passedCount === state.checkFeedback.total
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }">
+                      Tepat: ${state.checkFeedback.passedCount} / ${state.checkFeedback.total} Sel
+                    </span>
+                  </div>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    ${state.checkFeedback.details.map((d) => `
+                      <div class="p-3.5 rounded-xl border text-xs ${
+                        d.passed
+                          ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                          : 'bg-rose-50/70 border-rose-200 text-rose-900'
+                      }">
+                        <p class="font-extrabold">${escapeHtml(d.label)}</p>
+                        <p class="mt-1">${escapeHtml(d.note)}</p>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `
+              : ''
+          }
+
+          <!-- Panel Tampilan & Penggunaan Google Sheets + Unduh Kode -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Integrasi Cloud & Ekspor</span>
+                <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5">
+                  Tampilan & Penggunaan Google Sheets serta Unduh Kode
+                </h2>
+                <p class="text-xs text-slate-500 mt-1">
+                  Tempelkan tautan Google Sheets Anda untuk melihatnya langsung di halaman, buka di tab baru, unduh data CSV untuk diimpor ke Google Sheets, atau unduh berkas kode aplikasi.
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="btn-export-csv" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                  Unduh CSV (Google Sheets)
+                </button>
+                <button id="btn-download-code" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
+                  Unduh Kode (.html)
+                </button>
+              </div>
+            </div>
+
+            <!-- Input Link Google Sheets & Tombol Aksi -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+              <div class="lg:col-span-7">
+                <label for="gsheets-url-input" class="block text-xs font-bold text-slate-700 mb-1">
+                  Tautan Google Sheets
+                </label>
+                <input
+                  id="gsheets-url-input"
+                  type="url"
+                  value="${escapeHtml(state.gsheetsUrl)}"
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 outline-none text-xs sm:text-sm font-mono bg-white"
+                />
+              </div>
+              <div class="lg:col-span-5 flex flex-wrap gap-2 lg:pt-5">
+                <button id="btn-load-gsheets" class="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
+                  Muat Pratinjau
+                </button>
+                <button id="btn-copy-gsheets" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">
+                  Salin Link
+                </button>
+                ${
+                  embedUrl
+                    ? `<a href="${escapeHtml(state.gsheetsUrl)}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-bold transition">
+                        Buka di Tab Baru ↗
+                      </a>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <!-- Area Pratinjau Embedded Google Sheets -->
+            ${
+              state.gsheetsEmbedVisible
+                ? embedUrl
+                  ? `
+                    <div class="rounded-2xl border border-slate-300 overflow-hidden bg-slate-100">
+                      <div class="bg-slate-800 text-white px-4 py-2 text-xs flex items-center justify-between">
+                        <span>Pratinjau Google Sheets</span>
+                        <span class="text-slate-300 text-[11px]">Pastikan izin berbagi Google Sheets disetel ke "Siapa saja yang memiliki link dapat melihat"</span>
+                      </div>
+                      <iframe
+                        src="${escapeHtml(embedUrl)}"
+                        title="Pratinjau Google Sheets"
+                        class="w-full h-[420px] bg-white border-0"
+                        loading="lazy"
+                      ></iframe>
+                    </div>
+                  `
+                  : `
+                    <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                      Tautan Google Sheets belum valid atau kosong. Masukkan tautan berawalan <code class="font-mono font-bold">https://docs.google.com/spreadsheets/d/...</code> lalu klik <strong>Muat Pratinjau</strong>.
+                    </div>
+                  `
+                : ''
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAiTutorView() {
+      return `
+        <div class="space-y-4 animate-fade-up">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <h1 class="text-lg sm:text-xl font-extrabold text-slate-900">AI Tutor SPREADSMART</h1>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                  Asisten Belajar Lokal
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Tanya materi spreadsheet, contoh perhitungan UMKM, cara mengatasi kendala rumus, atau penggunaan Google Sheets.
+              </p>
+            </div>
+            <button id="btn-clear-chat" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 text-xs font-bold self-start sm:self-auto transition">
+              Hapus Percakapan
+            </button>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs flex flex-col h-[500px] overflow-hidden">
+            <div id="chat-messages-box" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50/60">
+              ${state.chatMessages.map((m) => {
+                const isUser = m.role === 'user';
+                return `
+                  <div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
+                    <div class="max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed shadow-2xs ${
+                      isUser
+                        ? 'bg-gradient-to-r from-blue-600 to-violet-600 text-white'
+                        : 'bg-white border border-slate-200 text-slate-800'
+                    }">
+                      <div class="whitespace-pre-line">${escapeHtml(m.text)}</div>
+                      <div class="text-[10px] mt-1.5 text-right ${isUser ? 'text-blue-100' : 'text-slate-400'}">
+                        ${escapeHtml(m.time)}
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Rekomendasi Pertanyaan -->
+            <div class="px-4 py-2.5 bg-white border-t border-slate-100 overflow-x-auto flex items-center gap-2">
+              <span class="text-[11px] font-bold text-slate-400 shrink-0">Rekomendasi:</span>
+              ${RECOMMENDED_QUESTIONS.map((rq) => `
+                <button data-rec-question="${escapeHtml(rq)}" class="px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium whitespace-nowrap shrink-0 transition">
+                  ${escapeHtml(rq)}
+                </button>
+              `).join('')}
+            </div>
+
+            <!-- Form Kirim Pertanyaan -->
+            <form id="chat-form" class="p-3 sm:p-4 bg-white border-t border-slate-200 flex items-center gap-2.5">
+              <input
+                id="chat-input"
+                type="text"
+                value="${escapeHtml(state.chatInput)}"
+                placeholder="Ketik pertanyaanmu di sini..."
+                class="flex-1 px-4 py-3 rounded-xl bg-slate-100 focus:bg-white border border-transparent focus:border-blue-600 outline-none text-sm text-slate-800 transition"
+              />
+              <button type="submit" class="px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 text-white font-bold text-sm transition">
+                Kirim
+              </button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKuisView() {
+      const labels = ['A', 'B', 'C', 'D'];
+      const answeredCount = Object.keys(state.quizAnswers).length;
+
+      if (state.quizSubmitted) {
+        let correct = 0;
+        QUIZ_QUESTIONS.forEach((q) => {
+          if (state.quizAnswers[q.id] === q.correct) correct++;
+        });
+        const wrong = QUIZ_QUESTIONS.length - correct;
+        const score = Math.round((correct / QUIZ_QUESTIONS.length) * 100);
+
+        return `
+          <div class="space-y-6 animate-fade-up">
+            <div class="bg-gradient-to-br from-[#0F172A] via-blue-950 to-violet-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+              <div>
+                <span class="px-3 py-1 rounded-full bg-white/10 text-violet-300 text-xs font-bold">Hasil Kuis Interaktif</span>
+                <h1 class="text-2xl sm:text-3xl font-extrabold mt-2">Nilai Kuis Kamu: ${score} / 100</h1>
+                <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                  Jawaban Benar: <strong>${correct}</strong> • Jawaban Salah: <strong>${wrong}</strong> (Tersimpan otomatis di riwayat belajar)
+                </p>
+                <div class="mt-5 flex flex-wrap gap-3">
+                  <button id="quiz-restart-btn" class="px-5 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 font-bold text-xs transition">
+                    Ulangi Kuis
+                  </button>
+                  <button data-nav="evaluasi" class="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs transition">
+                    Lanjut ke Evaluasi →
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-4">
+              <h2 class="text-lg font-extrabold text-slate-900">Pembahasan 10 Soal Kuis</h2>
+              ${QUIZ_QUESTIONS.map((q, idx) => {
+                const userAns = state.quizAnswers[q.id];
+                const isRight = userAns === q.correct;
+                return `
+                  <div class="p-4 rounded-2xl border ${
+                    isRight ? 'border-emerald-200 bg-emerald-50/40' : 'border-rose-200 bg-rose-50/40'
+                  } space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-extrabold text-slate-500">Soal ${idx + 1} • ${escapeHtml(q.pertemuan)}</span>
+                      <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                        isRight ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                      }">${isRight ? 'Benar' : 'Salah'}</span>
+                    </div>
+                    <p class="text-sm font-bold text-slate-900">${escapeHtml(q.question)}</p>
+                    <p class="text-xs ${isRight ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}">
+                      Jawabanmu: ${userAns !== undefined ? `${labels[userAns]}. ${escapeHtml(q.options[userAns])}` : 'Belum dijawab'}
+                    </p>
+                    ${
+                      !isRight
+                        ? `<p class="text-xs text-emerald-700 font-bold">Kunci: ${labels[q.correct]}. ${escapeHtml(q.options[q.correct])}</p>`
+                        : ''
+                    }
+                    <p class="text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200/80">
+                      <strong>Pembahasan:</strong> ${escapeHtml(q.explanation)}
+                    </p>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      const q = QUIZ_QUESTIONS[state.quizCurrentIdx] || QUIZ_QUESTIONS[0];
+
+      return `
+        <div class="space-y-6 animate-fade-up">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Kuis Interaktif</span>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">10 Soal Pilihan Ganda</h1>
+            </div>
+            <div class="text-xs font-bold text-slate-600 bg-slate-100 px-3.5 py-2 rounded-xl self-start">
+              Terjawab: ${answeredCount} / ${QUIZ_QUESTIONS.length}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Kartu 1 Soal -->
+            <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-8 shadow-xs flex flex-col justify-between min-h-[380px]">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-4">
+                  <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-extrabold">
+                    Pertanyaan ${state.quizCurrentIdx + 1} dari ${QUIZ_QUESTIONS.length}
+                  </span>
+                  <span class="px-2.5 py-1 rounded-lg bg-violet-50 text-violet-700 text-xs font-bold">
+                    ${escapeHtml(q.pertemuan)}
+                  </span>
+                </div>
+
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
+                  ${escapeHtml(q.question)}
+                </h2>
+
+                <div class="mt-5 space-y-2.5">
+                  ${q.options.map((opt, oIdx) => {
+                    const selected = state.quizAnswers[q.id] === oIdx;
+                    return `
+                      <button
+                        data-quiz-option="${oIdx}"
+                        class="w-full p-3.5 sm:p-4 rounded-xl border-2 text-left transition flex items-center gap-3 ${
+                          selected
+                            ? 'border-blue-600 bg-blue-50 text-blue-950 font-semibold'
+                            : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
+                        }"
+                      >
+                        <span class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                          selected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
+                        }">${labels[oIdx]}</span>
+                        <span class="text-xs sm:text-sm">${escapeHtml(opt)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div class="mt-8 pt-4 border-t border-slate-200 flex items-center justify-between gap-3">
+                <button
+                  id="quiz-prev-btn"
+                  ${state.quizCurrentIdx === 0 ? 'disabled' : ''}
+                  class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 disabled:opacity-40 transition"
+                >
+                  ← Sebelumnya
+                </button>
+
+                ${
+                  state.quizCurrentIdx < QUIZ_QUESTIONS.length - 1
+                    ? `<button id="quiz-next-btn" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm transition">
+                        Selanjutnya →
+                      </button>`
+                    : `<button id="quiz-open-confirm" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 text-white font-bold text-xs sm:text-sm shadow-sm transition">
+                        Selesai Kuis
+                      </button>`
+                }
+              </div>
+            </div>
+
+            <!-- Indikator Nomor Soal -->
+            <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900 mb-3">Indikator Nomor Soal</h3>
+                <div class="grid grid-cols-5 gap-2">
+                  ${QUIZ_QUESTIONS.map((item, idx) => {
+                    const isCurrent = idx === state.quizCurrentIdx;
+                    const isAnswered = state.quizAnswers[item.id] !== undefined;
+                    return `
+                      <button
+                        data-quiz-jump="${idx}"
+                        class="h-10 rounded-xl font-extrabold text-xs sm:text-sm transition ${
+                          isCurrent
+                            ? 'ring-2 ring-violet-600 bg-blue-600 text-white'
+                            : isAnswered
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }"
+                      >${idx + 1}</button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <button id="quiz-open-confirm-side" class="mt-6 w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 text-white font-bold text-xs sm:text-sm transition">
+                Selesaikan Kuis
+              </button>
+            </div>
+          </div>
+
+          <!-- Modal Konfirmasi -->
+          ${
+            state.quizConfirmOpen
+              ? `
+                <div class="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+                  <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+                    <h3 class="text-lg font-extrabold text-slate-900">Konfirmasi Selesai Kuis</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      Kamu telah menjawab <strong>${answeredCount}</strong> dari <strong>${QUIZ_QUESTIONS.length}</strong> soal. Yakin ingin mengakhiri kuis dan melihat nilai serta pembahasan?
+                    </p>
+                    <div class="flex justify-end gap-2.5 pt-2">
+                      <button id="quiz-cancel-confirm" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 transition">
+                        Kembali
+                      </button>
+                      <button id="quiz-submit-confirm" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition">
+                        Ya, Selesai
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `
+              : ''
+          }
+        </div>
+      `;
+    }
+
+    function checkEvalAnswer(q) {
+      const ans = state.evalAnswers[q.id];
+      if (q.type === 'mc') return ans === q.correct;
+      if (q.type === 'practical') {
+        const norm = String(ans ?? '').trim().toLowerCase().replace(/\s+/g, '');
+        return q.acceptedAnswers.some((acc) => acc.replace(/\s+/g, '') === norm);
+      }
+      return false;
+    }
+
+    function renderEvaluasiView() {
+      let correctCount = 0;
+      if (state.evalSubmitted) {
+        EVALUATION_QUESTIONS.forEach((q) => {
+          if (checkEvalAnswer(q)) correctCount++;
+        });
+      }
+      const score = Math.round((correctCount / EVALUATION_QUESTIONS.length) * 100);
+
+      return `
+        <div class="space-y-6 animate-fade-up">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-violet-600">Evaluasi Akhir</span>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">Tes Pemahaman & Praktik Perhitungan</h1>
+              <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                Mencakup konsep spreadsheet, pemformatan, analisis transaksi UMKM, serta rumus SUM, AVERAGE, MAX, dan MIN.
+              </p>
+            </div>
+            ${
+              state.progress.evalHistory.length > 0
+                ? `<span class="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 self-start">
+                    Nilai Terakhir: ${state.progress.evalHistory[0].score}/100
+                  </span>`
+                : ''
+            }
+          </div>
+
+          ${
+            state.evalSubmitted
+              ? `
+                <div class="bg-gradient-to-r from-[#0F172A] via-blue-950 to-violet-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                  <div>
+                    <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold">Penilaian Otomatis Selesai</span>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold mt-2">Nilai Evaluasi Akhir: ${score} / 100</h2>
+                    <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                      Benar <strong>${correctCount}</strong> dari <strong>${EVALUATION_QUESTIONS.length}</strong> soal.
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap gap-2.5">
+                    <button id="eval-reset-btn" class="px-4 py-2.5 rounded-xl bg-white text-slate-900 font-bold text-xs transition">
+                      Ulangi Evaluasi
+                    </button>
+                    <button data-nav="progres" class="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs transition">
+                      Lihat Progres Belajar →
+                    </button>
+                  </div>
+                </div>
+              `
+              : ''
+          }
+
+          <form id="eval-form" class="space-y-6">
+            <!-- Pilihan Ganda -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900 border-b border-slate-100 pb-3">
+                Bagian 1: Soal Pilihan Ganda
+              </h2>
+              ${EVALUATION_QUESTIONS.filter((q) => q.type === 'mc').map((q, idx) => {
+                const isRight = state.evalSubmitted && checkEvalAnswer(q);
+                return `
+                  <div class="p-4 sm:p-5 rounded-2xl border ${
+                    state.evalSubmitted
+                      ? isRight ? 'border-emerald-300 bg-emerald-50/30' : 'border-rose-300 bg-rose-50/30'
+                      : 'border-slate-200 bg-slate-50/40'
+                  }">
+                    <span class="text-xs font-bold text-violet-700">Soal ${idx + 1} • ${escapeHtml(q.topic)}</span>
+                    <p class="text-sm font-bold text-slate-900 mt-1">${escapeHtml(q.question)}</p>
+                    <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      ${q.options.map((opt, oIdx) => {
+                        const selected = state.evalAnswers[q.id] === oIdx;
+                        return `
+                          <button
+                            type="button"
+                            data-eval-mc="${q.id}"
+                            data-eval-opt="${oIdx}"
+                            class="p-3 rounded-xl border text-left text-xs sm:text-sm transition ${
+                              selected
+                                ? 'border-blue-600 bg-blue-50 text-blue-950 font-bold'
+                                : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
+                            }"
+                          >
+                            <span class="font-extrabold mr-1.5">${['A', 'B', 'C', 'D'][oIdx]}.</span>
+                            ${escapeHtml(opt)}
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                    ${
+                      state.evalSubmitted
+                        ? `<div class="mt-3 p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-700">
+                            <strong class="${isRight ? 'text-emerald-700' : 'text-rose-700'}">
+                              ${isRight ? '✓ Benar.' : `✗ Kunci: ${['A', 'B', 'C', 'D'][q.correct]}.`}
+                            </strong> ${escapeHtml(q.explanation)}
+                          </div>`
+                        : ''
+                    }
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Praktik Perhitungan -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
+              <div class="border-b border-slate-100 pb-3">
+                <h2 class="text-base sm:text-lg font-extrabold text-slate-900">
+                  Bagian 2: Soal Praktik Perhitungan & Rumus
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  Tabel transaksi UMKM "Kopi Nusantara":
+                </p>
+              </div>
+
+              <div class="overflow-x-auto rounded-xl border border-slate-300">
+                <table class="w-full text-xs sm:text-sm border-collapse bg-white">
+                  <thead>
+                    <tr class="bg-slate-800 text-white">
+                      <th class="p-2 border border-slate-700 text-center w-14">Baris</th>
+                      <th class="p-2 border border-slate-700 text-left">Kolom A (Hari)</th>
+                      <th class="p-2 border border-slate-700 text-center">Kolom B (Cup)</th>
+                      <th class="p-2 border border-slate-700 text-right">Kolom C (Pendapatan)</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-200">
+                    <tr class="bg-slate-100 font-bold">
+                      <td class="p-2 text-center">1</td>
+                      <td class="p-2">Hari</td>
+                      <td class="p-2 text-center">Cup</td>
+                      <td class="p-2 text-right">Pendapatan</td>
+                    </tr>
+                    ${EVALUATION_CASE_TABLE.map((r) => `
+                      <tr>
+                        <td class="p-2 text-center bg-slate-100 font-bold">${r.row}</td>
+                        <td class="p-2">${r.hari}</td>
+                        <td class="p-2 text-center">${r.cup}</td>
+                        <td class="p-2 text-right font-mono">${r.pendapatan}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+
+              ${EVALUATION_QUESTIONS.filter((q) => q.type === 'practical').map((q, idx) => {
+                const isRight = state.evalSubmitted && checkEvalAnswer(q);
+                return `
+                  <div class="p-4 sm:p-5 rounded-2xl border ${
+                    state.evalSubmitted
+                      ? isRight ? 'border-emerald-300 bg-emerald-50/30' : 'border-rose-300 bg-rose-50/30'
+                      : 'border-slate-200 bg-slate-50/40'
+                  }">
+                    <span class="text-xs font-bold text-blue-700">Soal Praktik ${idx + 6} • ${escapeHtml(q.topic)}</span>
+                    <p class="text-sm font-bold text-slate-900 mt-1">${escapeHtml(q.prompt)}</p>
+                    <input
+                      type="text"
+                      data-eval-prac="${q.id}"
+                      value="${escapeHtml(state.evalAnswers[q.id] || '')}"
+                      placeholder="${escapeHtml(q.placeholder)}"
+                      class="eval-prac-input mt-3 w-full sm:max-w-md px-4 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 outline-none font-mono text-sm bg-white"
+                    />
+                    ${
+                      state.evalSubmitted
+                        ? `<div class="mt-3 p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-700">
+                            <strong class="${isRight ? 'text-emerald-700' : 'text-rose-700'}">
+                              ${isRight ? '✓ Tepat.' : `✗ Jawaban tepat: ${escapeHtml(q.displayCorrect)}.`}
+                            </strong> ${escapeHtml(q.explanation)}
+                          </div>`
+                        : ''
+                    }
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            ${
+              !state.evalSubmitted
+                ? `<div class="flex justify-end">
+                    <button type="submit" class="px-8 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 text-white font-extrabold text-sm shadow-lg shadow-blue-600/25 transition">
+                      Kumpulkan & Nilai Evaluasi
+                    </button>
+                  </div>`
+                : ''
+            }
+          </form>
+        </div>
+      `;
+    }
+
+    function renderProgresView(metrics) {
+      const chartBars = [
+        { label: 'Materi Selesai', value: metrics.modulePercent, color: '#2563EB' },
+        { label: 'Nilai Kuis', value: metrics.bestQuizScore ?? 0, color: '#7C3AED' },
+        { label: 'Nilai Evaluasi', value: metrics.latestEval ? metrics.latestEval.score : 0, color: '#10B981' },
+        { label: 'Progres Total', value: metrics.overallProgress, color: '#0F172A' }
+      ];
+
+      // Grafik batang SVG murni (tanpa dependensi eksternal)
+      const svgWidth = 560;
+      const svgHeight = 230;
+      const padLeft = 42;
+      const padBottom = 34;
+      const padTop = 20;
+      const plotW = svgWidth - padLeft - 20;
+      const plotH = svgHeight - padTop - padBottom;
+      const barSlotW = plotW / chartBars.length;
+      const barW = Math.min(68, barSlotW * 0.55);
+
+      const svgBars = chartBars
+        .map((item, i) => {
+          const val = Math.max(0, Math.min(100, Number(item.value) || 0));
+          const h = (val / 100) * plotH;
+          const x = padLeft + i * barSlotW + (barSlotW - barW) / 2;
+          const y = padTop + (plotH - h);
+          return `
+            <g>
+              <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="8" fill="${item.color}" />
+              <text x="${(x + barW / 2).toFixed(1)}" y="${Math.max(14, y - 6).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">${val}%</text>
+              <text x="${(x + barW / 2).toFixed(1)}" y="${(svgHeight - 10).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="#475569">${escapeHtml(item.label)}</text>
+            </g>
+          `;
+        })
+        .join('');
+
+      const gridLines = [0, 25, 50, 75, 100]
+        .map((tick) => {
+          const y = padTop + plotH - (tick / 100) * plotH;
+          return `
+            <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${svgWidth - 16}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="4 4" />
+            <text x="${padLeft - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#64748b">${tick}</text>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="space-y-6 animate-fade-up">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-blue-600">Progres Belajar</span>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">Capaian & Riwayat Aktivitas</h1>
+            </div>
+            <span class="px-4 py-2 rounded-2xl bg-gradient-to-r from-blue-600 to-violet-600 text-white text-sm font-extrabold self-start">
+              Total Progres: ${metrics.overallProgress}%
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p class="text-xs font-semibold text-slate-500">Materi Selesai</p>
+              <p class="text-2xl font-extrabold text-blue-600 mt-1">${metrics.modulePercent}%</p>
+              <p class="text-xs text-slate-400 mt-1">${metrics.completedCount} dari ${metrics.totalModules} pertemuan</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p class="text-xs font-semibold text-slate-500">Nilai Kuis Terbaik</p>
+              <p class="text-2xl font-extrabold text-violet-600 mt-1">${metrics.bestQuizScore ?? 0}</p>
+              <p class="text-xs text-slate-400 mt-1">${state.progress.quizHistory.length} kali dikerjakan</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p class="text-xs font-semibold text-slate-500">Nilai Evaluasi</p>
+              <p class="text-2xl font-extrabold text-emerald-600 mt-1">${metrics.latestEval ? metrics.latestEval.score : 0}</p>
+              <p class="text-xs text-slate-400 mt-1">${metrics.latestEval ? escapeHtml(metrics.latestEval.date) : 'Belum ada nilai'}</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+              <p class="text-xs font-semibold text-slate-500">Jumlah Aktivitas</p>
+              <p class="text-2xl font-extrabold text-slate-900 mt-1">${state.progress.activities.length}</p>
+              <p class="text-xs text-slate-400 mt-1">Tercatat di browser</p>
+            </div>
+          </div>
+
+          <!-- Grafik SVG Murni -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900 mb-1">Grafik Perkembangan Belajar</h2>
+            <p class="text-xs text-slate-500 mb-4">Terhubung langsung dengan progres materi, nilai kuis, dan nilai evaluasi Anda</p>
+            <div class="w-full overflow-x-auto">
+              <svg viewBox="0 0 ${svgWidth} ${svgHeight}" class="w-full max-w-2xl h-auto mx-auto block" role="img" aria-label="Grafik Perkembangan Belajar">
+                ${gridLines}
+                ${svgBars}
+              </svg>
+            </div>
+          </div>
+
+          <!-- Riwayat Aktivitas -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900 mb-3">Riwayat Aktivitas Belajar</h2>
+            ${
+              state.progress.activities.length === 0
+                ? '<p class="text-xs sm:text-sm text-slate-500">Belum ada aktivitas tercatat.</p>'
+                : `<div class="divide-y divide-slate-100">
+                    ${state.progress.activities.map((a) => `
+                      <div class="py-3 flex items-center justify-between gap-4 text-xs sm:text-sm">
+                        <div>
+                          <p class="font-bold text-slate-800">${escapeHtml(a.title)}</p>
+                          ${a.detail ? `<p class="text-xs text-slate-500">${escapeHtml(a.detail)}</p>` : ''}
+                        </div>
+                        <span class="text-xs text-slate-400 shrink-0">${escapeHtml(a.timestamp)}</span>
+                      </div>
+                    `).join('')}
+                  </div>`
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProfilView(metrics) {
+      return `
+        <div class="max-w-4xl mx-auto space-y-6 animate-fade-up">
+          <div class="bg-white rounded-3xl border border-slate-200/80 overflow-hidden shadow-xs">
+            <div class="h-24 bg-gradient-to-r from-[#0F172A] via-blue-900 to-violet-900"></div>
+            <div class="px-6 sm:px-8 pb-8">
+              <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-10 mb-6">
+                <div class="flex items-end gap-4">
+                  <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 text-white border-4 border-white shadow-md flex items-center justify-center text-2xl font-extrabold">
+                    ${escapeHtml(state.student.name.charAt(0).toUpperCase())}
+                  </div>
+                  <div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">${escapeHtml(state.student.name)}</h1>
+                    <p class="text-xs sm:text-sm font-semibold text-blue-600">${escapeHtml(state.student.kelas)} • SMK Negeri 1 Yogyakarta</p>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button id="btn-toggle-edit-profile" class="px-4 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition">
+                    ${state.profileEditing ? 'Batal Edit' : 'Edit Profil'}
+                  </button>
+                  <button id="btn-logout-profile" class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white font-bold text-xs transition">
+                    Logout
+                  </button>
+                </div>
+              </div>
+
+              ${
+                state.profileEditing
+                  ? `
+                    <form id="edit-profile-form" class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 mb-6">
+                      <h2 class="text-sm font-extrabold text-slate-900">Edit Identitas Siswa</h2>
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap</label>
+                          <input id="edit-profile-name" type="text" required value="${escapeHtml(state.student.name)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-blue-600" />
+                        </div>
+                        <div>
+                          <label class="block text-xs font-bold text-slate-700 mb-1">Kelas</label>
+                          <select id="edit-profile-kelas" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-blue-600">
+                            <option value="X AKL 1" ${state.student.kelas === 'X AKL 1' ? 'selected' : ''}>X AKL 1</option>
+                            <option value="X AKL 2" ${state.student.kelas === 'X AKL 2' ? 'selected' : ''}>X AKL 2</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="flex justify-end">
+                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition">
+                          Simpan Perubahan
+                        </button>
+                      </div>
+                    </form>
+                  `
+                  : ''
+              }
+
+              <div class="grid grid-cols-3 gap-3 text-center">
+                <div class="p-4 rounded-2xl bg-blue-50 border border-blue-100">
+                  <span class="text-xs text-blue-700 font-semibold block">Progres</span>
+                  <span class="text-xl sm:text-2xl font-extrabold text-blue-900 mt-1 block">${metrics.overallProgress}%</span>
+                </div>
+                <div class="p-4 rounded-2xl bg-violet-50 border border-violet-100">
+                  <span class="text-xs text-violet-700 font-semibold block">Nilai Kuis</span>
+                  <span class="text-xl sm:text-2xl font-extrabold text-violet-900 mt-1 block">${metrics.bestQuizScore ?? '—'}</span>
+                </div>
+                <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-100">
+                  <span class="text-xs text-emerald-700 font-semibold block">Nilai Evaluasi</span>
+                  <span class="text-xl sm:text-2xl font-extrabold text-emerald-900 mt-1 block">${metrics.latestEval ? metrics.latestEval.score : '—'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+            <h2 class="text-base font-extrabold text-slate-900 mb-3">Riwayat Belajar</h2>
+            ${
+              state.progress.activities.length === 0
+                ? '<p class="text-xs text-slate-500">Belum ada riwayat belajar.</p>'
+                : `<div class="space-y-2">
+                    ${state.progress.activities.slice(0, 10).map((a) => `
+                      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-3 text-xs">
+                        <span class="font-bold text-slate-800">${escapeHtml(a.title)} ${a.detail ? `(${escapeHtml(a.detail)})` : ''}</span>
+                        <span class="text-slate-400 shrink-0">${escapeHtml(a.timestamp)}</span>
+                      </div>
+                    `).join('')}
+                  </div>`
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    // ========================================================================
+    // 7. RENDER UTAMA & EVENT BINDING
+    // ========================================================================
+    function renderApp() {
+      const root = document.getElementById('app');
+      if (!root) return;
+
+      if (!state.student) {
+        root.innerHTML = renderLoginScreen();
+        bindLoginEvents();
+        return;
+      }
+
+      const metrics = getMetrics();
+      const navItems = [
+        { id: 'beranda', label: 'Beranda' },
+        { id: 'materi', label: 'Materi Pembelajaran' },
+        { id: 'simulasi', label: 'Simulasi Spreadsheet' },
+        { id: 'aitutor', label: 'AI Tutor' },
+        { id: 'kuis', label: 'Kuis Interaktif' },
+        { id: 'evaluasi', label: 'Evaluasi' },
+        { id: 'progres', label: 'Progres Belajar' },
+        { id: 'profil', label: 'Profil Siswa' }
+      ];
+
+      let pageHtml = '';
+      if (state.activeTab === 'beranda') pageHtml = renderBerandaView(metrics);
+      else if (state.activeTab === 'materi') pageHtml = renderMateriView();
+      else if (state.activeTab === 'simulasi') pageHtml = renderSimulasiView();
+      else if (state.activeTab === 'aitutor') pageHtml = renderAiTutorView();
+      else if (state.activeTab === 'kuis') pageHtml = renderKuisView();
+      else if (state.activeTab === 'evaluasi') pageHtml = renderEvaluasiView();
+      else if (state.activeTab === 'progres') pageHtml = renderProgresView(metrics);
+      else if (state.activeTab === 'profil') pageHtml = renderProfilView(metrics);
+
+      root.innerHTML = `
+        <div class="min-h-screen bg-slate-50 text-slate-800 flex flex-col lg:flex-row">
+          <!-- Mobile Header -->
+          <header class="lg:hidden sticky top-0 z-40 bg-[#0F172A] text-white px-4 py-3 flex items-center justify-between border-b border-slate-800">
+            <div>
+              <span class="font-extrabold text-base block leading-none">
+                SPREADSMART <span class="text-violet-400">AI</span>
+              </span>
+              <span class="text-[11px] text-slate-400">${escapeHtml(state.student.kelas)} • SMK N 1 Yogyakarta</span>
+            </div>
+            <button id="btn-mobile-menu" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold">
+              ${state.mobileMenuOpen ? 'Tutup' : 'Menu'}
+            </button>
+          </header>
+
+          ${
+            state.mobileMenuOpen
+              ? '<div id="mobile-backdrop" class="fixed inset-0 bg-slate-950/60 z-40 lg:hidden"></div>'
+              : ''
+          }
+
+          <!-- Sidebar Navigasi -->
+          <aside class="fixed lg:sticky top-0 left-0 z-50 h-screen w-72 bg-[#0F172A] text-white flex flex-col justify-between transition-transform duration-200 border-r border-slate-800 shrink-0 ${
+            state.mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          }">
+            <div class="p-5 border-b border-slate-800">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center font-extrabold text-sm">
+                  SS
+                </div>
+                <div>
+                  <p class="font-extrabold text-base leading-tight">
+                    SPREADSMART <span class="text-violet-400">AI</span>
+                  </p>
+                  <p class="text-[11px] text-slate-400">AKL SMK N 1 Yogyakarta</p>
+                </div>
+              </div>
+              <div class="mt-4 p-3 rounded-xl bg-slate-800/80 border border-slate-700/60">
+                <p class="text-sm font-bold text-white truncate">${escapeHtml(state.student.name)}</p>
+                <p class="text-xs text-blue-300 mt-0.5">${escapeHtml(state.student.kelas)} • Fase E</p>
+              </div>
+            </div>
+
+            <nav class="flex-1 overflow-y-auto px-3.5 py-4 space-y-1">
+              ${navItems.map((item) => {
+                const active = state.activeTab === item.id;
+                return `
+                  <button
+                    data-nav="${item.id}"
+                    class="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-medium transition ${
+                      active
+                        ? 'bg-gradient-to-r from-blue-600 to-violet-600 text-white font-bold shadow-sm'
+                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }"
+                  >
+                    <span>${escapeHtml(item.label)}</span>
+                    ${
+                      item.id === 'materi'
+                        ? `<span class="text-[11px] px-2 py-0.5 rounded-full ${active ? 'bg-white/20' : 'bg-slate-800 text-blue-300'}">${metrics.completedCount}/3</span>`
+                        : ''
+                    }
+                  </button>
+                `;
+              }).join('')}
+            </nav>
+
+            <div class="p-4 border-t border-slate-800 space-y-3">
+              <div class="bg-slate-800/70 rounded-xl p-3">
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-300">Progres Belajar</span>
+                  <span class="text-violet-400 font-bold">${metrics.overallProgress}%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-700 rounded-full overflow-hidden">
+                  <div class="h-full bg-gradient-to-r from-blue-500 to-violet-500 rounded-full" style="width:${metrics.overallProgress}%"></div>
+                </div>
+              </div>
+              <button id="btn-sidebar-logout" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white text-xs font-bold transition">
+                Logout
+              </button>
+            </div>
+          </aside>
+
+          <!-- Main Content -->
+          <main class="flex-1 min-w-0 flex flex-col">
+            <div class="hidden lg:flex items-center justify-between bg-white border-b border-slate-200 px-8 py-3.5 sticky top-0 z-30">
+              <span class="text-xs font-medium text-slate-500">
+                SMK Negeri 1 Yogyakarta • Akuntansi dan Keuangan Lembaga (AKL) • Kelas X / Fase E (2026/2027)
+              </span>
+              <span class="text-xs font-bold text-blue-700 bg-blue-50 px-3 py-1 rounded-full border border-blue-200">
+                ${escapeHtml(state.student.name)} (${escapeHtml(state.student.kelas)})
+              </span>
+            </div>
+
+            <div class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+              ${pageHtml}
+            </div>
+
+            <footer class="bg-white border-t border-slate-200 px-6 py-4 text-center text-xs text-slate-500 mt-10">
+              SPREADSMART AI — Media Pembelajaran Interaktif Spreadsheet • SMK Negeri 1 Yogyakarta (X AKL)
+            </footer>
+          </main>
+        </div>
+      `;
+
+      bindMainEvents();
+    }
+
+    function bindLoginEvents() {
+      const form = document.getElementById('login-form');
+      if (!form) return;
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nameInput = document.getElementById('login-name');
+        const kelasSelect = document.getElementById('login-kelas');
+        const errEl = document.getElementById('login-error');
+        const nama = (nameInput ? nameInput.value : '').trim();
+        const kelas = kelasSelect ? kelasSelect.value : 'X AKL 1';
+
+        if (!nama) {
+          if (errEl) {
+            errEl.textContent = 'Nama lengkap wajib diisi.';
+            errEl.classList.remove('hidden');
+          }
+          return;
+        }
+
+        state.student = {
+          name: nama,
+          kelas,
+          school: 'SMK Negeri 1 Yogyakarta',
+          program: 'Akuntansi dan Keuangan Lembaga (AKL)',
+          fase: 'Kelas X / Fase E',
+          semester: 'Semester Ganjil 2026/2027'
+        };
+        safeSetStorage(STORAGE_KEYS.STUDENT, state.student);
+        logActivity('Masuk ke SPREADSMART AI', 'login', `Kelas ${kelas}`);
+        showToast(`Selamat datang, ${nama}!`, 'success');
+        renderApp();
+      });
+    }
+
+    function performLogout() {
+      state.student = null;
+      state.activeTab = 'beranda';
+      state.mobileMenuOpen = false;
+      try {
+        localStorage.removeItem(STORAGE_KEYS.STUDENT);
+      } catch {
+        // ignore
+      }
+      renderApp();
+    }
+
+    function bindMainEvents() {
+      // Navigasi tab
+      document.querySelectorAll('[data-nav]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-nav');
+          if (target) {
+            state.activeTab = target;
+            state.mobileMenuOpen = false;
+            renderApp();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        });
+      });
+
+      // Mobile menu
+      const mobBtn = document.getElementById('btn-mobile-menu');
+      if (mobBtn) {
+        mobBtn.addEventListener('click', () => {
+          state.mobileMenuOpen = !state.mobileMenuOpen;
+          renderApp();
+        });
+      }
+      const backdrop = document.getElementById('mobile-backdrop');
+      if (backdrop) {
+        backdrop.addEventListener('click', () => {
+          state.mobileMenuOpen = false;
+          renderApp();
+        });
+      }
+
+      // Logout sidebar
+      const sideLogout = document.getElementById('btn-sidebar-logout');
+      if (sideLogout) sideLogout.addEventListener('click', performLogout);
+
+      // Buka modul dari beranda
+      document.querySelectorAll('[data-open-module]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const idx = parseInt(el.getAttribute('data-open-module'), 10);
+          if (!isNaN(idx)) {
+            state.selectedModuleIdx = idx;
+            state.activeTab = 'materi';
+            renderApp();
+          }
+        });
+      });
+
+      // Events Materi
+      document.querySelectorAll('[data-select-module]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedModuleIdx = parseInt(btn.getAttribute('data-select-module'), 10) || 0;
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-ui-part]').forEach((el) => {
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const partId = el.getAttribute('data-ui-part');
+          if (partId) {
+            state.selectedUiPartId = partId;
+            renderApp();
+          }
+        });
+      });
+
+      const prevMod = document.getElementById('prev-module-btn');
+      if (prevMod) {
+        prevMod.addEventListener('click', () => {
+          state.selectedModuleIdx = Math.max(0, state.selectedModuleIdx - 1);
+          renderApp();
+        });
+      }
+
+      const nextMod = document.getElementById('next-module-btn');
+      if (nextMod) {
+        nextMod.addEventListener('click', () => {
+          state.selectedModuleIdx = Math.min(LEARNING_MODULES.length - 1, state.selectedModuleIdx + 1);
+          renderApp();
+        });
+      }
+
+      document.querySelectorAll('[data-complete-module]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const modId = parseInt(btn.getAttribute('data-complete-module'), 10);
+          const found = LEARNING_MODULES.find((m) => m.id === modId);
+          if (!found) return;
+          const set = new Set(state.progress.completedModules || []);
+          if (!set.has(modId)) {
+            set.add(modId);
+            state.progress.completedModules = Array.from(set);
+            logActivity(`Menyelesaikan ${found.pertemuan}: ${found.title}`, 'materi');
+            showToast(`${found.pertemuan} ditandai selesai!`, 'success');
+          } else {
+            showToast(`${found.pertemuan} sudah selesai sebelumnya.`, 'info');
+          }
+          renderApp();
+        });
+      });
+
+      // Events Simulasi Spreadsheet
+      const formulaBar = document.getElementById('sim-formula-bar');
+      if (formulaBar) {
+        formulaBar.addEventListener('input', (e) => {
+          state.gridData[state.activeCell] = e.target.value;
+          safeSetStorage(STORAGE_KEYS.SHEET, state.gridData);
+          const statusRaw = document.getElementById('sim-status-raw');
+          if (statusRaw) statusRaw.textContent = e.target.value || '(Kosong)';
+        });
+        formulaBar.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            renderApp();
+          }
+        });
+      }
+
+      document.querySelectorAll('.sim-cell-input').forEach((inp) => {
+        inp.addEventListener('focus', () => {
+          const cellId = inp.getAttribute('data-cell-id');
+          if (cellId && state.activeCell !== cellId) {
+            state.activeCell = cellId;
+            inp.value = String(state.gridData[cellId] ?? '');
+            const nb = document.getElementById('sim-namebox');
+            const fb = document.getElementById('sim-formula-bar');
+            const sc = document.getElementById('sim-status-cell');
+            const sr = document.getElementById('sim-status-raw');
+            if (nb) nb.textContent = cellId;
+            if (fb) fb.value = String(state.gridData[cellId] ?? '');
+            if (sc) sc.textContent = cellId;
+            if (sr) sr.textContent = String(state.gridData[cellId] ?? '') || '(Kosong)';
+          }
+        });
+
+        inp.addEventListener('input', (e) => {
+          const cellId = inp.getAttribute('data-cell-id');
+          if (!cellId) return;
+          state.activeCell = cellId;
+          state.gridData[cellId] = e.target.value;
+          safeSetStorage(STORAGE_KEYS.SHEET, state.gridData);
+          const fb = document.getElementById('sim-formula-bar');
+          const sr = document.getElementById('sim-status-raw');
+          if (fb && document.activeElement !== fb) fb.value = e.target.value;
+          if (sr) sr.textContent = e.target.value || '(Kosong)';
+        });
+
+        inp.addEventListener('blur', () => {
+          renderApp();
+        });
+
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            renderApp();
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-insert-formula]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const formula = btn.getAttribute('data-insert-formula');
+          if (!formula) return;
+          state.gridData[state.activeCell] = formula;
+          safeSetStorage(STORAGE_KEYS.SHEET, state.gridData);
+          state.checkFeedback = null;
+          renderApp();
+        });
+      });
+
+      const addRowBtn = document.getElementById('sim-add-row');
+      if (addRowBtn) {
+        addRowBtn.addEventListener('click', () => {
+          state.rowCount += 1;
+          renderApp();
+        });
+      }
+
+      const clearCellBtn = document.getElementById('sim-clear-cell');
+      if (clearCellBtn) {
+        clearCellBtn.addEventListener('click', () => {
+          state.gridData[state.activeCell] = '';
+          safeSetStorage(STORAGE_KEYS.SHEET, state.gridData);
+          renderApp();
+        });
+      }
+
+      const resetSimBtn = document.getElementById('sim-reset');
+      if (resetSimBtn) {
+        resetSimBtn.addEventListener('click', () => {
+          state.gridData = { ...INITIAL_SPREADSHEET_DATA };
+          state.rowCount = 11;
+          state.activeCell = 'C7';
+          state.checkFeedback = null;
+          safeSetStorage(STORAGE_KEYS.SHEET, state.gridData);
+          logActivity('Mereset Tabel Simulasi Spreadsheet', 'simulasi');
+          showToast('Tabel simulasi dikembalikan ke data awal.', 'info');
+          renderApp();
+        });
+      }
+
+      const checkSimBtn = document.getElementById('sim-check');
+      if (checkSimBtn) {
+        checkSimBtn.addEventListener('click', () => {
+          const targets = [
+            { cell: 'E2', label: 'Saldo Bersih Baris 2 (E2)', expected: 650000 },
+            { cell: 'C7', label: 'Total Pemasukan (C7)', expected: 5000000 },
+            { cell: 'D7', label: 'Total Pengeluaran (D7)', expected: 1500000 },
+            { cell: 'E7', label: 'Total Saldo Bersih (E7)', expected: 3500000 },
+            { cell: 'C8', label: 'Rata-rata Pemasukan (C8)', expected: 1000000 },
+            { cell: 'C9', label: 'Pemasukan Tertinggi (C9)', expected: 1500000 },
+            { cell: 'C10', label: 'Pemasukan Terendah (C10)', expected: 650000 }
+          ];
+
+          const details = targets.map((t) => {
+            const raw = String(state.gridData[t.cell] ?? '').trim();
+            const ev = evaluateCell(t.cell, state.gridData);
+            const isFormula = raw.startsWith('=');
+            const okVal = typeof ev === 'number' && Math.abs(ev - t.expected) < 0.01;
+            const passed = isFormula && okVal;
+            let note = '';
+            if (!raw) note = 'Sel masih kosong.';
+            else if (!isFormula) note = 'Gunakan rumus yang diawali tanda (=).';
+            else if (!okVal) note = `Hasil (${ev}) belum sesuai target (${t.expected}).`;
+            else note = `Tepat! Rumus (${raw}) menghasilkan ${formatRupiah(ev)}.`;
+            return { ...t, passed, note };
+          });
+
+          const passedCount = details.filter((d) => d.passed).length;
+          state.checkFeedback = { passedCount, total: targets.length, details };
+          logActivity('Memeriksa Hasil Simulasi Spreadsheet', 'simulasi', `${passedCount}/${targets.length} tepat`);
+          renderApp();
+        });
+      }
+
+      // Google Sheets & Unduh Kode
+      const exportCsvBtn = document.getElementById('btn-export-csv');
+      if (exportCsvBtn) exportCsvBtn.addEventListener('click', exportSheetToCsv);
+
+      const dlCodeBtn = document.getElementById('btn-download-code');
+      if (dlCodeBtn) dlCodeBtn.addEventListener('click', downloadAppSourceCode);
+
+      const loadSheetsBtn = document.getElementById('btn-load-gsheets');
+      if (loadSheetsBtn) {
+        loadSheetsBtn.addEventListener('click', () => {
+          const inp = document.getElementById('gsheets-url-input');
+          state.gsheetsUrl = inp ? inp.value.trim() : '';
+          state.gsheetsEmbedVisible = true;
+          try {
+            localStorage.setItem(STORAGE_KEYS.SHEETS_URL, state.gsheetsUrl);
+          } catch {
+            // ignore
+          }
+          if (buildGoogleSheetsEmbedUrl(state.gsheetsUrl)) {
+            showToast('Pratinjau Google Sheets diperbarui.', 'success');
+          } else {
+            showToast('Masukkan tautan Google Sheets yang valid.', 'warning');
+          }
+          renderApp();
+        });
+      }
+
+      const copySheetsBtn = document.getElementById('btn-copy-gsheets');
+      if (copySheetsBtn) {
+        copySheetsBtn.addEventListener('click', () => {
+          const inp = document.getElementById('gsheets-url-input');
+          const link = inp ? inp.value.trim() : state.gsheetsUrl;
+          copyToClipboard(link, 'Tautan Google Sheets disalin!');
+        });
+      }
+
+      // Events AI Tutor
+      const chatForm = document.getElementById('chat-form');
+      if (chatForm) {
+        chatForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const inp = document.getElementById('chat-input');
+          const text = (inp ? inp.value : '').trim();
+          if (!text) return;
+          sendTutorQuestion(text);
+        });
+      }
+
+      document.querySelectorAll('[data-rec-question]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const q = btn.getAttribute('data-rec-question');
+          if (q) sendTutorQuestion(q);
+        });
+      });
+
+      const clearChatBtn = document.getElementById('btn-clear-chat');
+      if (clearChatBtn) {
+        clearChatBtn.addEventListener('click', () => {
+          state.chatMessages = [
+            {
+              id: Date.now(),
+              role: 'ai',
+              text: 'Percakapan telah dihapus. Silakan ajukan pertanyaan baru seputar Spreadsheet Akuntansi atau Google Sheets.',
+              time: 'Baru saja'
+            }
+          ];
+          state.chatInput = '';
+          safeSetStorage(STORAGE_KEYS.CHAT, state.chatMessages);
+          renderApp();
+        });
+      }
+
+      // Events Kuis
+      document.querySelectorAll('[data-quiz-option]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const optIdx = parseInt(btn.getAttribute('data-quiz-option'), 10);
+          const q = QUIZ_QUESTIONS[state.quizCurrentIdx];
+          if (q && !isNaN(optIdx)) {
+            state.quizAnswers[q.id] = optIdx;
+            renderApp();
+          }
+        });
+      });
+
+      const qPrev = document.getElementById('quiz-prev-btn');
+      if (qPrev) {
+        qPrev.addEventListener('click', () => {
+          state.quizCurrentIdx = Math.max(0, state.quizCurrentIdx - 1);
+          renderApp();
+        });
+      }
+
+      const qNext = document.getElementById('quiz-next-btn');
+      if (qNext) {
+        qNext.addEventListener('click', () => {
+          state.quizCurrentIdx = Math.min(QUIZ_QUESTIONS.length - 1, state.quizCurrentIdx + 1);
+          renderApp();
+        });
+      }
+
+      document.querySelectorAll('[data-quiz-jump]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.quizCurrentIdx = parseInt(btn.getAttribute('data-quiz-jump'), 10) || 0;
+          renderApp();
+        });
+      });
+
+      const openConfirm1 = document.getElementById('quiz-open-confirm');
+      const openConfirm2 = document.getElementById('quiz-open-confirm-side');
+      if (openConfirm1) {
+        openConfirm1.addEventListener('click', () => {
+          state.quizConfirmOpen = true;
+          renderApp();
+        });
+      }
+      if (openConfirm2) {
+        openConfirm2.addEventListener('click', () => {
+          state.quizConfirmOpen = true;
+          renderApp();
+        });
+      }
+
+      const cancelConfirm = document.getElementById('quiz-cancel-confirm');
+      if (cancelConfirm) {
+        cancelConfirm.addEventListener('click', () => {
+          state.quizConfirmOpen = false;
+          renderApp();
+        });
+      }
+
+      const submitConfirm = document.getElementById('quiz-submit-confirm');
+      if (submitConfirm) {
+        submitConfirm.addEventListener('click', () => {
+          let correct = 0;
+          QUIZ_QUESTIONS.forEach((item) => {
+            if (state.quizAnswers[item.id] === item.correct) correct++;
+          });
+          const score = Math.round((correct / QUIZ_QUESTIONS.length) * 100);
+          state.quizConfirmOpen = false;
+          state.quizSubmitted = true;
+          state.progress.quizHistory = [
+            {
+              id: Date.now(),
+              score,
+              correct,
+              total: QUIZ_QUESTIONS.length,
+              date: new Date().toLocaleString('id-ID')
+            },
+            ...(state.progress.quizHistory || [])
+          ];
+          safeSetStorage(STORAGE_KEYS.PROGRESS, state.progress);
+          logActivity('Menyelesaikan Kuis Interaktif', 'kuis', `Skor ${score}/100`);
+          renderApp();
+        });
+      }
+
+      const qRestart = document.getElementById('quiz-restart-btn');
+      if (qRestart) {
+        qRestart.addEventListener('click', () => {
+          state.quizAnswers = {};
+          state.quizCurrentIdx = 0;
+          state.quizSubmitted = false;
+          renderApp();
+        });
+      }
+
+      // Events Evaluasi
+      document.querySelectorAll('[data-eval-mc]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (state.evalSubmitted) return;
+          const qId = btn.getAttribute('data-eval-mc');
+          const optIdx = parseInt(btn.getAttribute('data-eval-opt'), 10);
+          if (qId && !isNaN(optIdx)) {
+            state.evalAnswers[qId] = optIdx;
+            renderApp();
+          }
+        });
+      });
+
+      document.querySelectorAll('.eval-prac-input').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const qId = inp.getAttribute('data-eval-prac');
+          if (qId) state.evalAnswers[qId] = inp.value;
+        });
+      });
+
+      const evalForm = document.getElementById('eval-form');
+      if (evalForm) {
+        evalForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          let correct = 0;
+          EVALUATION_QUESTIONS.forEach((item) => {
+            if (checkEvalAnswer(item)) correct++;
+          });
+          const score = Math.round((correct / EVALUATION_QUESTIONS.length) * 100);
+          state.evalSubmitted = true;
+          state.progress.evalHistory = [
+            {
+              id: Date.now(),
+              score,
+              correct,
+              total: EVALUATION_QUESTIONS.length,
+              date: new Date().toLocaleString('id-ID')
+            },
+            ...(state.progress.evalHistory || [])
+          ];
+          safeSetStorage(STORAGE_KEYS.PROGRESS, state.progress);
+          logActivity('Menyelesaikan Evaluasi Akhir', 'evaluasi', `Nilai ${score}/100`);
+          renderApp();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      }
+
+      const evalReset = document.getElementById('eval-reset-btn');
+      if (evalReset) {
+        evalReset.addEventListener('click', () => {
+          state.evalAnswers = {};
+          state.evalSubmitted = false;
+          renderApp();
+        });
+      }
+
+      // Events Profil
+      const toggleEditBtn = document.getElementById('btn-toggle-edit-profile');
+      if (toggleEditBtn) {
+        toggleEditBtn.addEventListener('click', () => {
+          state.profileEditing = !state.profileEditing;
+          renderApp();
+        });
+      }
+
+      const logoutProfileBtn = document.getElementById('btn-logout-profile');
+      if (logoutProfileBtn) logoutProfileBtn.addEventListener('click', performLogout);
+
+      const editProfileForm = document.getElementById('edit-profile-form');
+      if (editProfileForm) {
+        editProfileForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const nInp = document.getElementById('edit-profile-name');
+          const kSel = document.getElementById('edit-profile-kelas');
+          const newName = (nInp ? nInp.value : '').trim();
+          const newKelas = kSel ? kSel.value : state.student.kelas;
+          if (!newName) return;
+          state.student.name = newName;
+          state.student.kelas = newKelas;
+          state.profileEditing = false;
+          safeSetStorage(STORAGE_KEYS.STUDENT, state.student);
+          logActivity('Memperbarui Profil Siswa', 'profil', `${newName} (${newKelas})`);
+          showToast('Profil berhasil diperbarui.', 'success');
+          renderApp();
+        });
+      }
+    }
+
+    function sendTutorQuestion(question) {
+      const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      state.chatMessages.push({
+        id: Date.now(),
+        role: 'user',
+        text: question,
+        time: nowStr
+      });
+      const reply = generateAiTutorReply(question);
+      state.chatMessages.push({
+        id: Date.now() + 1,
+        role: 'ai',
+        text: reply,
+        time: nowStr
+      });
+      state.chatInput = '';
+      safeSetStorage(STORAGE_KEYS.CHAT, state.chatMessages);
+      logActivity('Bertanya kepada AI Tutor', 'aitutor', question.slice(0, 40));
+      renderApp();
+      const box = document.getElementById('chat-messages-box');
+      if (box) box.scrollTop = box.scrollHeight;
+    }
+
+    // Menjalankan aplikasi saat dokumen siap
+    document.addEventListener('DOMContentLoaded', renderApp);
+  </script>
+</body>
+</html>
